@@ -1,0 +1,2469 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Pong Game</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --page-bg: #06061e;
+        --cabinet-bg: #000014;
+        --cabinet-line: #2121de;
+        --plate-bg: #0a0a2e;
+        --plate-line: #2b2bde;
+        --fg: #ffffff;
+        --muted: #c7c9ff;
+        --amber: #ffe600;
+        --amber-ink: #ffffff;
+        --pac-yellow: #ffe600;
+        --maze-blue: #2121de;
+        --maze-blue-light: #5b5bff;
+        --ghost-red: #ff2a2a;
+        --ghost-pink: #ffb8de;
+        --ghost-cyan: #00e8ff;
+        --ghost-orange: #ffb847;
+        --pellet: #ffe9a8;
+        /* Fade stops: JS blends these from Pac-Man yellow to the full
+           Pac-Man palette (yellow, Blinky, Pinky, Inky, Clyde, maze blue)
+           as rainbowMix goes 0 -> 1 during play. */
+        --s1: #ffe600; --s2: #ffe600; --s3: #ffe600;
+        --s4: #ffe600; --s5: #ffe600; --s6: #ffe600;
+        --d1: #c7c9ff; --d2: #c7c9ff; --d3: #c7c9ff;
+        --rainbow: linear-gradient(90deg, var(--s1) 0%, var(--s2) 20%, var(--s3) 40%, var(--s4) 60%, var(--s5) 80%, var(--s6) 100%);
+        --rainbow-text: linear-gradient(90deg, var(--s1), var(--s2), var(--s3), var(--s4), var(--s5), var(--s6));
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page-bg: #03030f;
+          --cabinet-bg: #000010;
+          --cabinet-line: #2121de;
+          --plate-bg: #080826;
+          --plate-line: #2b2bde;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; overscroll-behavior: none; }
+      body {
+        background: var(--page-bg);
+        /* Zack Man maze backdrop: rows of pellet dots, power-pellet
+           glows and maze-blue corridor walls over deep navy, lit by
+           soft ghost-color glows in the corners — decoration only,
+           layout is unchanged. */
+        background-image:
+          radial-gradient(ellipse 60% 42% at 8% 0%, rgba(255,42,42,0.10), transparent 70%),
+          radial-gradient(ellipse 60% 42% at 92% 0%, rgba(0,232,255,0.10), transparent 70%),
+          radial-gradient(ellipse 55% 40% at 50% 108%, rgba(255,230,0,0.08), transparent 70%),
+          radial-gradient(circle at 50% 50%, rgba(255,233,168,0.30) 0 3px, transparent 4.5px),
+          radial-gradient(circle at 50% 50%, rgba(255,233,168,0.20) 0 6px, transparent 8px),
+          repeating-linear-gradient(0deg, transparent 0 44px, rgba(91,91,255,0.30) 44px 45px, rgba(33,33,222,0.20) 45px 47px, transparent 47px 96px),
+          repeating-linear-gradient(90deg, transparent 0 44px, rgba(91,91,255,0.24) 44px 45px, rgba(33,33,222,0.16) 45px 47px, transparent 47px 96px);
+        background-size: 100% 100%, 100% 100%, 100% 100%, 48px 48px, 192px 192px, 100% 100%, 100% 100%;
+        font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button { min-height: 2.75rem; font-family: inherit; cursor: pointer; }
+      button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+      .shell {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem 1rem;
+      }
+      .cabinet {
+        width: 100%;
+        max-width: 64rem;
+        background: var(--cabinet-bg);
+        border: 3px solid transparent;
+        border-radius: 22px;
+        padding: 0.75rem;
+        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.4), 0 0 0 2px rgba(33,33,222,0.55), 0 0 0 5px rgba(0,0,10,0.9), 0 0 0 6.5px rgba(91,91,255,0.75), 0 0 34px rgba(33,33,222,0.5), inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -2px 6px rgba(0,0,0,0.35);
+        background-image: radial-gradient(circle at 50% 50%, rgba(255,233,168,0.13) 0 2px, transparent 3px), linear-gradient(165deg, rgba(255,255,255,0.09), rgba(255,255,255,0) 42%, rgba(0,0,0,0.28)), linear-gradient(var(--cabinet-bg), var(--cabinet-bg)), linear-gradient(90deg, #ffe600, #ff2a2a, #ffb8de, #00e8ff, #ffb847, #5b5bff);
+        background-size: 34px 34px, 100% 100%, 100% 100%, 100% 100%;
+        background-origin: border-box;
+        background-clip: padding-box, padding-box, padding-box, border-box;
+      }
+      @media (min-width: 640px) { .cabinet { padding: 1rem; } }
+
+      .cab-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0 0.25rem;
+        margin-bottom: 0.75rem;
+      }
+      .cab-title { display: flex; align-items: center; gap: 0.75rem; }
+      .dot {
+        width: 0.5rem; height: 0.5rem; border-radius: 999px;
+        background: radial-gradient(circle at 32% 30%, rgba(255,255,255,0.85), rgba(255,255,255,0) 55%), var(--rainbow);
+        box-shadow: 0 0 10px rgba(255, 176, 0, 0.8), inset 0 -2px 3px rgba(0,0,0,0.35), 0 1px 2px rgba(0,0,0,0.5);
+      }
+      .font-display {
+        font-family: "Press Start 2P", monospace;
+        letter-spacing: 0.02em;
+      }
+      .cab-title .font-display { font-size: 0.72rem; margin: 0; text-shadow: 0 2px 0 rgba(0,0,0,0.55), 0 4px 8px rgba(0,0,0,0.45); }
+      @media (min-width: 640px) { .cab-title .font-display { font-size: 0.85rem; } }
+      .cab-title .font-display .c1 { color: var(--s1); }
+      .cab-title .font-display .c2 { color: var(--s2); }
+      .cab-title .font-display .c3 { color: var(--s4); }
+      .cab-title .font-display .c4 { color: var(--s6); }
+      .rainbow-text {
+        background: var(--rainbow-text);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .matchup { margin: 0; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+      .cab-head-actions { display: flex; align-items: center; gap: 0.5rem; }
+      .fs-btn {
+        display: inline-flex; align-items: center; gap: 0.4rem;
+        min-height: 2.75rem; padding: 0 0.65rem;
+        border-radius: 10px; border: 1px solid var(--plate-line);
+        background: linear-gradient(180deg, rgba(255,255,255,0.07), rgba(0,0,0,0.15)); color: var(--fg);
+        box-shadow: 0 2px 0 rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08);
+        font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+      }
+      .fs-btn svg { width: 1rem; height: 1rem; }
+      .fs-btn:active { transform: scale(0.96); }
+
+      /* Marquee bulb strip — chases like a real cabinet topper */
+      .bulb-strip {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 0.1rem 0.35rem 0.55rem; gap: 0.4rem;
+      }
+      .bulb {
+        width: 0.55rem; height: 0.55rem; border-radius: 999px; flex-shrink: 0;
+        background: radial-gradient(circle at 34% 30%, rgba(255,255,255,0.9), rgba(255,255,255,0) 52%), var(--s1);
+        box-shadow: inset 0 -2px 3px rgba(0,0,0,0.35), 0 1px 2px rgba(0,0,0,0.45);
+        opacity: 0.35;
+      }
+      .bulb:nth-child(3n+2) { background: radial-gradient(circle at 34% 30%, rgba(255,255,255,0.9), rgba(255,255,255,0) 52%), var(--ghost-pink); }
+      .bulb:nth-child(3n) { background: radial-gradient(circle at 34% 30%, rgba(255,255,255,0.9), rgba(255,255,255,0) 52%), var(--ghost-cyan); }
+      .bulb:nth-child(4n) { background: radial-gradient(circle at 34% 30%, rgba(255,255,255,0.9), rgba(255,255,255,0) 52%), var(--ghost-red); }
+      .bulb:nth-child(5n) { background: radial-gradient(circle at 34% 30%, rgba(255,255,255,0.9), rgba(255,255,255,0) 52%), var(--ghost-orange); }
+      @keyframes bulbChase { 0%, 100% { opacity: 1; box-shadow: 0 0 10px currentColor; } 50% { opacity: 0.3; box-shadow: none; } }
+      .bulb { animation: bulbChase 1.05s steps(2, end) infinite; }
+      .bulb:nth-child(2n) { animation-delay: 0.35s; }
+      .bulb:nth-child(3n) { animation-delay: 0.7s; }
+      .bulb-label {
+        font-family: "Press Start 2P", monospace; font-size: 0.5rem;
+        letter-spacing: 0.14em; color: var(--muted); white-space: nowrap;
+      }
+      @media (max-width: 560px) { .bulb-label { display: none; } .bulb:nth-child(n+10) { display: none; } }
+
+      .screen {
+        position: relative;
+        border-radius: 16px;
+        overflow: hidden;
+        background: #000000;
+        border: 3px solid #2121de;
+        outline: 1.5px solid rgba(91,91,255,0.85);
+        outline-offset: 3px;
+        box-shadow: inset 0 0 0 2px #000, inset 0 0 0 4px rgba(91,91,255,0.65), inset 0 2px 0 rgba(255,255,255,0.10), inset 0 -3px 8px rgba(0,0,0,0.7), 0 10px 26px rgba(0,0,0,0.45), 0 0 22px rgba(33,33,222,0.45), 0 0 46px rgba(33,33,222,0.28);
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        aspect-ratio: 800 / 560;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bulb { animation: none !important; }
+      }
+      .banner-wrap {
+        pointer-events: none;
+        position: absolute; inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+      }
+      .banner-wrap.show { display: flex; }
+      .banner-box {
+        background: linear-gradient(180deg, rgba(34,30,25,0.94), rgba(12,11,10,0.90));
+        border: 1px solid var(--plate-line);
+        padding: 1rem 1.5rem;
+        text-align: center;
+        border-radius: 14px;
+        box-shadow: 0 14px 34px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.10);
+      }
+      .banner-box .font-display { font-size: 1.05rem; margin: 0; line-height: 1.5; }
+      .rotate-hint {
+        position: absolute; left: 50%; bottom: 0.6rem; transform: translateX(-50%);
+        pointer-events: none;
+        background: rgba(12, 11, 10, 0.85);
+        border: 1px solid transparent;
+        background-image: linear-gradient(rgba(12,11,10,0.88), rgba(12,11,10,0.88)), var(--rainbow);
+        background-origin: border-box;
+        background-clip: padding-box, border-box;
+        color: #fff; font-size: 0.78rem; font-weight: 600;
+        padding: 0.4rem 0.7rem; border-radius: 999px; white-space: nowrap;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.15);
+      }
+      @media (orientation: landscape), (min-width: 641px) { .rotate-hint { display: none; } }
+      @media (min-width: 640px) { .banner-box .font-display { font-size: 1.4rem; } }
+      .banner-score { margin: 0.75rem 0 0; font-size: 0.875rem; letter-spacing: 0.2em; color: var(--muted); }
+
+      .plate {
+        margin-top: 0.75rem;
+        background: radial-gradient(circle at 50% 50%, rgba(255,233,168,0.10) 0 2px, transparent 3px), linear-gradient(180deg, rgba(255,255,255,0.05), rgba(0,0,0,0.18)), var(--plate-bg);
+        background-size: 30px 30px, 100% 100%, 100% 100%;
+        border: 2px solid var(--plate-line);
+        border-radius: 14px;
+        box-shadow: inset 0 0 0 1px rgba(0,0,10,0.85), inset 0 0 0 2.5px rgba(91,91,255,0.35), inset 0 1px 0 rgba(255,255,255,0.07), 0 4px 14px rgba(0,0,0,0.3), 0 0 18px rgba(33,33,222,0.25);
+        padding: 0.75rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      /* Decorative Zack Man picture row in the control plate:
+         pellet trail, the ghost squad and the bonus fruits */
+      .fruit-row {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 0.35rem; padding: 0.15rem 0.25rem 0;
+      }
+      .fruit-row svg { flex-shrink: 0; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
+      .fruit-row .pellet-dot {
+        width: 0.42rem; height: 0.42rem; border-radius: 999px; flex-shrink: 0;
+        background: radial-gradient(circle at 35% 32%, #fffbe8, #ffe9a8 55%, #f5b93f);
+        box-shadow: 0 1px 2px rgba(0,0,0,0.5);
+      }
+      .fruit-row .pellet-dot.big {
+        width: 0.7rem; height: 0.7rem;
+        animation: bulbChase 1.05s steps(2, end) infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .fruit-row .pellet-dot.big { animation: none !important; }
+      }
+      @media (min-width: 640px) { .plate { padding: 1rem; } }
+      .plate-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+      .status { margin: 0; max-width: 60ch; font-size: 0.875rem; line-height: 1.55; color: var(--muted); }
+      .hint { margin: 0; font-size: 0.875rem; line-height: 1.55; color: var(--muted); }
+
+      .icon-btn {
+        flex-shrink: 0;
+        width: 2.75rem; height: 2.75rem;
+        display: grid; place-items: center;
+        border-radius: 10px;
+        border: 1px solid var(--plate-line);
+        background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(0,0,0,0.12));
+        box-shadow: 0 2px 0 rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08);
+        color: var(--fg);
+        transition: transform 150ms ease-out;
+      }
+      .icon-btn:active { transform: scale(0.96); }
+      .icon-btn svg { width: 1.25rem; height: 1.25rem; }
+
+      .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+      .btn-row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+      .btn {
+        border-radius: 10px;
+        padding: 0 0.75rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        transition: transform 150ms ease-out;
+      }
+      .btn:active { transform: scale(0.96); }
+      .btn-primary { background: linear-gradient(180deg, rgba(255,255,255,0.38), rgba(255,255,255,0) 55%), var(--rainbow); color: #111111; border: 1px solid transparent; text-shadow: 0 1px 0 rgba(255,255,255,0.45); box-shadow: 0 4px 0 rgba(0,0,0,0.55), 0 8px 16px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.5); }
+      .btn-primary:active { box-shadow: 0 1px 0 rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.5); }
+      .btn-ghost { background: linear-gradient(180deg, rgba(255,255,255,0.07), rgba(0,0,0,0.15)); color: var(--fg); border: 1px solid var(--plate-line); box-shadow: 0 3px 0 rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.08); }
+
+      /* ---- Coin door: credits, hi-score, retro toggles ---- */
+      .coin-bar {
+        border-top: 2px dashed var(--plate-line);
+        padding-top: 0.75rem;
+        display: flex; flex-direction: column; gap: 0.6rem;
+      }
+      .coin-readouts { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; align-items: baseline; }
+      .credit-readout {
+        margin: 0; font-size: 0.58rem; line-height: 1.7; color: var(--s2);
+      }
+      .credit-readout.blink { animation: bulbChase 1s steps(2, end) infinite; }
+      .hi-readout { margin: 0; font-size: 0.58rem; line-height: 1.7; color: var(--muted); }
+      .coin-actions { display: grid; grid-template-columns: 1fr; gap: 0.5rem; }
+      .btn-coin {
+        background: linear-gradient(180deg, #1a1a6e, #0a0a2e); color: #ffe600; border: 1px solid #5b5bff;
+        box-shadow: 0 3px 0 rgba(0,0,0,0.55), inset 0 0 0 1px rgba(255,230,0,0.20), inset 0 1px 0 rgba(255,255,255,0.14);
+        font-family: "Press Start 2P", monospace; font-size: 0.58rem; letter-spacing: 0.04em;
+      }
+      .btn-coin:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,0.55); }
+      .retro-legend { margin: 0; font-size: 0.8rem; line-height: 1.55; color: var(--muted); }
+      .retro-legend strong { color: var(--fg); font-weight: 600; }
+      .btn-diff { background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(0,0,0,0.12)); color: var(--muted); border: 1px solid var(--plate-line); font-weight: 500; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); }
+      .btn-diff[data-difficulty="casual"] { color: var(--d1); }
+      .btn-diff[data-difficulty="arcade"] { color: var(--d2); }
+      .btn-diff[data-difficulty="champion"] { color: var(--d3); }
+      .btn-diff[aria-pressed="true"] { background: linear-gradient(180deg, rgba(255,255,255,0.38), rgba(255,255,255,0) 55%), var(--rainbow); color: #111111; border-color: transparent; font-weight: 700; text-shadow: 0 1px 0 rgba(255,255,255,0.45); box-shadow: 0 3px 0 rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.5); }
+
+      /* ---- Landscape: spread out to fill the phone sideways ---- */
+      @media (orientation: landscape) {
+        .cabinet { max-width: min(98vw, 96rem); }
+      }
+      /* ---- Full-screen play: the court fills the whole screen at
+         its largest undistorted size and every bit of cabinet chrome
+         and controls goes away. Turned on by the Full screen button,
+         and automatically by JS when the phone is sideways. ---- */
+      body.fs-on { overflow: hidden; }
+      /* Pin the full-screen layout to the viewport itself. Letting it
+         size from page flow instead was the other half of the Chrome
+         problem: the mobile address bar showing/hiding resized the
+         page mid-game, so it looked right once and then re-flowed
+         stretched. Fixed positioning takes the court out of that
+         resize cycle entirely. */
+      body.fs-on .shell {
+        position: fixed; inset: 0;
+        padding: 0; min-height: 0;
+        height: 100svh; height: 100dvh;
+        justify-content: stretch;
+      }
+      body.fs-on .cabinet {
+        max-width: none; width: 100%; height: 100%;
+        border: none; border-radius: 0; padding: 0;
+        background: #000; box-shadow: none;
+      }
+      body.fs-on .bulb-strip,
+      body.fs-on .cab-head,
+      body.fs-on .plate { display: none; }
+      body.fs-on .screen {
+        height: 100%; min-height: 0;
+        border: none; border-radius: 0; outline: none; box-shadow: none;
+      }
+      body.fs-on .screen canvas { width: 100%; height: 100%; aspect-ratio: auto; }
+      body.fs-on .rotate-hint { display: none; }
+
+      /* Small floating controls that only exist in full-screen play,
+         so pause and a way back out are always one tap away */
+      .fs-float {
+        position: fixed; z-index: 60;
+        top: calc(0.55rem + env(safe-area-inset-top));
+        right: calc(0.55rem + env(safe-area-inset-right));
+        display: none; gap: 0.5rem;
+      }
+      body.fs-on .fs-float { display: flex; }
+      .fs-float button {
+        width: 2.75rem; height: 2.75rem; min-height: 2.75rem;
+        display: grid; place-items: center;
+        border-radius: 999px;
+        border: 1px solid rgba(91,91,255,0.8);
+        background: rgba(8, 8, 38, 0.72);
+        color: #fff;
+        box-shadow: 0 4px 14px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.15);
+      }
+      .fs-float button:active { transform: scale(0.94); }
+      .fs-float svg { width: 1.2rem; height: 1.2rem; }
+
+      /* ---- Sideways but not full screen: the court sits on the left
+         and the controls become a side panel on the right. This is
+         what tapping Full Screen again lands on while the phone is
+         still sideways — leave full-screen play, keep the sideways
+         layout, controls right there beside the court. ---- */
+      @media (orientation: landscape) and (max-height: 620px) {
+        body:not(.fs-on) .shell { padding: 0.5rem; }
+        body:not(.fs-on) .cabinet {
+          max-width: none;
+          height: calc(100dvh - 1rem);
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
+          grid-template-rows: auto auto minmax(0, 1fr);
+          column-gap: 0.75rem;
+        }
+        body:not(.fs-on) .bulb-strip,
+        body:not(.fs-on) .cab-head { grid-column: 1 / -1; }
+        body:not(.fs-on) .screen {
+          /* Fill the grid row exactly and let the canvas letterbox
+             the court inside it undistorted. The old approach capped
+             the court's width with a guessed header height in dvh —
+             when Chrome's address bar changed the viewport height,
+             the guess went wrong and the court overflowed/clipped. */
+          width: 100%;
+          height: 100%;
+          min-height: 0;
+        }
+        body:not(.fs-on) .screen canvas {
+          width: 100%;
+          height: 100%;
+          aspect-ratio: auto;
+        }
+        body:not(.fs-on) .plate {
+          margin-top: 0;
+          min-height: 0;
+          overflow-y: auto;
+        }
+      }
+
+      .sr-only {
+        position: absolute; width: 1px; height: 1px;
+        padding: 0; margin: -1px; overflow: hidden;
+        clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+      }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <div class="cabinet">
+        <div class="bulb-strip" aria-hidden="true">
+          <span class="bulb"></span><span class="bulb"></span><span class="bulb"></span><span class="bulb"></span>
+          <span class="bulb-label">● ZACK MAN MAZE ● EST. 1980 ●</span>
+          <span class="bulb"></span><span class="bulb"></span><span class="bulb"></span><span class="bulb"></span>
+          <span class="bulb"></span><span class="bulb"></span><span class="bulb"></span><span class="bulb"></span>
+        </div>
+        <div class="cab-head">
+          <div class="cab-title">
+            <span class="dot" aria-hidden="true"></span>
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))"><path d="M12 2a10 10 0 1 0 10 10L12 12V2z" fill="#8dff2e"/><circle cx="9" cy="7.5" r="1.6" fill="#000014"/></svg>
+            <svg width="20" height="22" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))"><path d="M4 21v-9a8 8 0 0 1 16 0v9l-2.7-2-2.6 2-2.7-2-2.7 2-2.6-2z" fill="#ff2a2a"/><circle cx="9" cy="11" r="2" fill="#fff"/><circle cx="15" cy="11" r="2" fill="#fff"/><circle cx="9.7" cy="11" r="1" fill="#2121de"/><circle cx="15.7" cy="11" r="1" fill="#2121de"/></svg>
+            <svg width="20" height="22" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))"><path d="M4 21v-9a8 8 0 0 1 16 0v9l-2.7-2-2.6 2-2.7-2-2.7 2-2.6-2z" fill="#ffb8de"/><circle cx="9" cy="11" r="2" fill="#fff"/><circle cx="15" cy="11" r="2" fill="#fff"/><circle cx="9.7" cy="11" r="1" fill="#2121de"/><circle cx="15.7" cy="11" r="1" fill="#2121de"/></svg>
+            <svg width="20" height="22" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))"><path d="M4 21v-9a8 8 0 0 1 16 0v9l-2.7-2-2.6 2-2.7-2-2.7 2-2.6-2z" fill="#00e8ff"/><circle cx="9" cy="11" r="2" fill="#fff"/><circle cx="15" cy="11" r="2" fill="#fff"/><circle cx="9.7" cy="11" r="1" fill="#2121de"/><circle cx="15.7" cy="11" r="1" fill="#2121de"/></svg>
+            <svg width="20" height="22" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))"><path d="M4 21v-9a8 8 0 0 1 16 0v9l-2.7-2-2.6 2-2.7-2-2.7 2-2.6-2z" fill="#ffb847"/><circle cx="9" cy="11" r="2" fill="#fff"/><circle cx="15" cy="11" r="2" fill="#fff"/><circle cx="9.7" cy="11" r="1" fill="#2121de"/><circle cx="15.7" cy="11" r="1" fill="#2121de"/></svg>
+            <p class="font-display"><span class="c1">P</span><span class="c2">O</span><span class="c3">N</span><span class="c4">G</span></p>
+          </div>
+          <div class="cab-head-actions">
+            <p class="matchup rainbow-text" id="matchup">You · Machine</p>
+            <button type="button" class="fs-btn" id="fsBtn" aria-label="Play full screen">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+              <span>Full screen</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="screen" id="screenBox">
+          <canvas id="court" aria-label="Pong court"></canvas>
+          <div class="rotate-hint" aria-hidden="true">Turn your phone sideways to spread out</div>
+          <div class="banner-wrap" id="bannerWrap">
+            <div class="banner-box">
+              <p class="font-display rainbow-text" id="bannerText">PAUSED</p>
+              <p class="banner-score" id="bannerScore" hidden></p>
+            </div>
+          </div>
+        </div>
+
+        <p class="sr-only" aria-live="polite" id="liveRegion"></p>
+
+        <div class="plate">
+          <div class="plate-top">
+            <p class="status" id="statusText">First to 11. Inside the Zack Man maze — glossy paddles, one shiny ball, no mercy.</p>
+            <button type="button" class="icon-btn" id="muteBtn" aria-pressed="false" aria-label="Mute">
+              <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              <svg id="iconSoundOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>
+            </button>
+          </div>
+
+          <div id="idleControls">
+            <div class="btn-row" style="margin-bottom: 0.5rem;">
+              <button type="button" class="btn btn-primary" id="onePlayerBtn">One player</button>
+              <button type="button" class="btn btn-ghost" id="twoPlayerBtn">Two players</button>
+            </div>
+            <div class="btn-row-3" role="group" aria-label="Difficulty">
+              <button type="button" class="btn btn-diff" data-difficulty="casual" aria-pressed="false">Casual</button>
+              <button type="button" class="btn btn-diff" data-difficulty="arcade" aria-pressed="true">Arcade</button>
+              <button type="button" class="btn btn-diff" data-difficulty="champion" aria-pressed="false">Champion</button>
+            </div>
+          </div>
+
+          <div class="btn-row" id="playControls" hidden>
+            <button type="button" class="btn btn-primary" id="pauseBtn">Pause</button>
+            <button type="button" class="btn btn-ghost" id="endBtn">End set</button>
+          </div>
+
+          <div class="btn-row" id="shareRow" hidden>
+            <button type="button" class="btn btn-primary" id="shareBtn">Share result</button>
+            <button type="button" class="btn btn-ghost" id="againBtn">Play again</button>
+          </div>
+
+          <p class="hint" id="hintText">Move with W and S, the mouse, or a finger on the screen. Arrows are player two.</p>
+
+          <div class="coin-bar">
+            <div class="coin-readouts">
+              <p class="credit-readout font-display blink" id="creditReadout">CREDIT 00</p>
+              <p class="hi-readout font-display" id="hiReadout">HI-RALLY 0 · WINS 0</p>
+            </div>
+            <div class="coin-actions">
+              <button type="button" class="btn btn-coin" id="coinBtn">Insert coin · 25¢</button>
+            </div>
+            <div class="fruit-row" aria-hidden="true">
+              <svg width="21" height="21" viewBox="0 0 24 24"><path d="M12 3a10 10 0 1 0 10 10L12 12V3z" fill="#8dff2e"/><circle cx="9" cy="8" r="1.5" fill="#000014"/></svg>
+              <span class="pellet-dot"></span><span class="pellet-dot"></span><span class="pellet-dot big"></span><span class="pellet-dot"></span>
+              <svg width="21" height="22" viewBox="0 0 24 24"><path d="M5 22v-9a7.5 7.5 0 0 1 15 0v9l-2.5-1.9L15 22l-2.5-1.9L10 22 7.5 20.1z" fill="#ff2a2a"/><circle cx="9.2" cy="12" r="1.9" fill="#fff"/><circle cx="14.8" cy="12" r="1.9" fill="#fff"/><circle cx="9.8" cy="12" r="0.95" fill="#2121de"/><circle cx="15.4" cy="12" r="0.95" fill="#2121de"/></svg>
+              <svg width="21" height="22" viewBox="0 0 24 24"><path d="M5 22v-9a7.5 7.5 0 0 1 15 0v9l-2.5-1.9L15 22l-2.5-1.9L10 22 7.5 20.1z" fill="#ffb8de"/><circle cx="9.2" cy="12" r="1.9" fill="#fff"/><circle cx="14.8" cy="12" r="1.9" fill="#fff"/><circle cx="9.8" cy="12" r="0.95" fill="#2121de"/><circle cx="15.4" cy="12" r="0.95" fill="#2121de"/></svg>
+              <svg width="21" height="22" viewBox="0 0 24 24"><path d="M5 22v-9a7.5 7.5 0 0 1 15 0v9l-2.5-1.9L15 22l-2.5-1.9L10 22 7.5 20.1z" fill="#00e8ff"/><circle cx="9.2" cy="12" r="1.9" fill="#fff"/><circle cx="14.8" cy="12" r="1.9" fill="#fff"/><circle cx="9.8" cy="12" r="0.95" fill="#2121de"/><circle cx="15.4" cy="12" r="0.95" fill="#2121de"/></svg>
+              <svg width="21" height="22" viewBox="0 0 24 24"><path d="M5 22v-9a7.5 7.5 0 0 1 15 0v9l-2.5-1.9L15 22l-2.5-1.9L10 22 7.5 20.1z" fill="#ffb847"/><circle cx="9.2" cy="12" r="1.9" fill="#fff"/><circle cx="14.8" cy="12" r="1.9" fill="#fff"/><circle cx="9.8" cy="12" r="0.95" fill="#2121de"/><circle cx="15.4" cy="12" r="0.95" fill="#2121de"/></svg>
+              <span class="pellet-dot"></span><span class="pellet-dot"></span><span class="pellet-dot big"></span><span class="pellet-dot"></span>
+              <svg width="22" height="22" viewBox="0 0 24 24"><path d="M9 9C10 5 13 3 17 2.5c-.5 3.5-2.5 5.5-5.5 6.5" fill="none" stroke="#3fae4a" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="15" r="5.5" fill="#ff2233"/><circle cx="16.5" cy="16.5" r="4.5" fill="#e6001f"/><circle cx="6.2" cy="13.2" r="1.4" fill="#ffb3ba"/></svg>
+              <svg width="22" height="22" viewBox="0 0 24 24"><path d="M13 4c1.5-1.8 4-2.2 5.5-1.8C18.3 4 16.6 5.6 14 5.8" fill="#3fae4a"/><circle cx="12" cy="14" r="7.5" fill="#ff5b7f"/><circle cx="9.2" cy="10.8" r="1.5" fill="#ffc2d1"/><circle cx="15" cy="12.5" r="1" fill="#d81b5c"/><circle cx="10.5" cy="16.5" r="1" fill="#d81b5c"/><circle cx="14.8" cy="17.8" r="0.8" fill="#d81b5c"/></svg>
+              <svg width="22" height="22" viewBox="0 0 24 24"><path d="M13 5c1-2 3-3 5-3.2C17.8 4 16.4 5.8 13.8 6.2" fill="#3fae4a"/><circle cx="12" cy="14.5" r="7.5" fill="#ff9f1a"/><path d="M12 7v15" stroke="#e07f00" stroke-width="1" opacity="0.55"/><path d="M6 10.5c2 1 4 1.5 6 1.5s4-.5 6-1.5M6 18c2-1 4-1.5 6-1.5s4 .5 6 1.5" fill="none" stroke="#e07f00" stroke-width="1" opacity="0.55"/></svg>
+              <span class="pellet-dot"></span><span class="pellet-dot"></span>
+              <svg width="21" height="21" viewBox="0 0 24 24"><path d="M12 3a10 10 0 1 0 10 10L12 12V3z" fill="#8dff2e" transform="rotate(180 12 12)"/><path d="M8.5 2.2l1.6 2.4M12 1.6l.8 2.8M15.5 2.2l-1.6 2.4" stroke="#ff2222" stroke-width="1.7" stroke-linecap="round"/><circle cx="15" cy="16.5" r="1.5" fill="#000014"/></svg>
+            </div>
+            <p class="retro-legend"><strong>Keep an eye out:</strong> you're playing inside the Zack Man maze — double-line blue maze walls frame the court, maze corners mark the play field, pellet dots line the middle and the whole background, and the bars glow yellow and ghost red. The whole ghost squad — Blinky, Pinky, Inky and Clyde — stands guard up top and down by the coin slot, next to the cherry, strawberry and orange bonuses. A Space Invader patrols the score band up top, a cherry bonus pops up on the court for Zack Man to grab, and a big power pellet turns the ghost blue and scared. First to 11 still wins — the coin is just for the full arcade feeling, the game is always free play.</p>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <div class="fs-float">
+      <button type="button" id="fsPauseBtn" aria-label="Pause or resume the game">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>
+      </button>
+      <button type="button" id="fsExitBtn" aria-label="Exit full screen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>
+      </button>
+    </div>
+
+    <script>
+      "use strict";
+
+      /* ============ Simulation (ported from Grok's sim.ts) ============ */
+      var COURT_W = 800, COURT_H = 560, SCORE_BAND = 100, WALL_T = 8;
+      var PLAY_TOP = SCORE_BAND + WALL_T;
+      var PLAY_BOT = COURT_H - WALL_T;
+      var PADDLE_W = 24, PADDLE_H = 112, PADDLE_INSET = 36;
+      var BALL_SIZE = 16, WIN_SCORE = 11, HUMAN_SPEED = 780;
+      var MAX_SPEED = 1080;
+      var SPEED_RAMP = 0.012; /* ball gains ~1.2% speed per second while in play */
+
+      var DIFFICULTY = {
+        casual:   { aiSpeed: 340, reaction: 0.2,   error: 48, predict: false, ballSpeed: 430 },
+        arcade:   { aiSpeed: 500, reaction: 0.08,  error: 20, predict: true,  ballSpeed: 510 },
+        champion: { aiSpeed: 660, reaction: 0.035, error: 8,  predict: true,  ballSpeed: 580 }
+      };
+
+      var events = [];
+
+      function fieldCenter() { return (PLAY_TOP + PLAY_BOT) / 2; }
+      function clampPaddle(y) {
+        var half = PADDLE_H / 2;
+        return Math.max(PLAY_TOP + half, Math.min(PLAY_BOT - half, y));
+      }
+      function faceX(side) {
+        return side === "left" ? PADDLE_INSET + PADDLE_W : COURT_W - PADDLE_INSET - PADDLE_W;
+      }
+
+      function createSim(difficulty) {
+        var sim = {
+          phase: "attract", resume: "play", mode: 1, difficulty: difficulty || "arcade",
+          left: { y: COURT_H / 2, vy: 0 }, right: { y: COURT_H / 2, vy: 0 },
+          ballX: COURT_W / 2, ballY: COURT_H / 2, ballVx: 0, ballVy: 0,
+          trail: [], scoreL: 0, scoreR: 0, rally: 0,
+          serveTimer: 0, serveDir: 1, winner: null, sparks: [], playTime: 0,
+          aiTimerL: 0, aiTimerR: 0, aiTargetL: COURT_H / 2, aiTargetR: COURT_H / 2
+        };
+        launch(sim, Math.random() < 0.5 ? 1 : -1);
+        return sim;
+      }
+
+      function launch(sim, dir) {
+        var speed = DIFFICULTY[sim.difficulty].ballSpeed;
+        var angle = Math.random() * 0.7 - 0.35;
+        if (Math.abs(angle) < 0.15) angle = angle < 0 ? -0.22 : 0.22;
+        sim.ballX = COURT_W / 2;
+        sim.ballY = fieldCenter() + (Math.random() * 120 - 60);
+        sim.ballVx = Math.cos(angle) * speed * dir;
+        sim.ballVy = Math.sin(angle) * speed;
+        sim.trail = [];
+        sim.serveDir = dir;
+        sim.playTime = 0;
+      }
+
+      function parkBall(sim) {
+        sim.ballX = COURT_W / 2; sim.ballY = fieldCenter();
+        sim.ballVx = 0; sim.ballVy = 0; sim.trail = [];
+        sim.playTime = 0;
+      }
+
+      function startMatch(sim, mode) {
+        sim.mode = mode; sim.phase = "serve"; sim.resume = "serve";
+        sim.scoreL = 0; sim.scoreR = 0; sim.rally = 0;
+        sim.winner = null; sim.sparks = [];
+        sim.serveDir = Math.random() < 0.5 ? 1 : -1;
+        sim.serveTimer = 0.7;
+        sim.left.y = fieldCenter(); sim.right.y = fieldCenter();
+        sim.left.vy = 0; sim.right.vy = 0;
+        parkBall(sim);
+      }
+
+      function toAttract(sim) {
+        sim.phase = "attract";
+        sim.scoreL = 0; sim.scoreR = 0; sim.rally = 0;
+        sim.winner = null; sim.sparks = [];
+        sim.left.y = fieldCenter(); sim.right.y = fieldCenter();
+        launch(sim, Math.random() < 0.5 ? 1 : -1);
+      }
+
+      function togglePause(sim) {
+        if (sim.phase === "play" || sim.phase === "serve") {
+          sim.resume = sim.phase; sim.phase = "paused"; return;
+        }
+        if (sim.phase === "paused") sim.phase = sim.resume;
+      }
+
+      function foldY(y) {
+        var top = PLAY_TOP + BALL_SIZE / 2, bot = PLAY_BOT - BALL_SIZE / 2;
+        var span = bot - top, d = y - top, period = span * 2;
+        d = ((d % period) + period) % period;
+        if (d > span) d = period - d;
+        return top + d;
+      }
+
+      function predictY(sim, side) {
+        var dest = faceX(side) + (side === "left" ? BALL_SIZE / 2 : -BALL_SIZE / 2);
+        var vx = sim.ballVx;
+        if (Math.abs(vx) < 40) return sim.ballY;
+        if (side === "left" && vx > 0) return fieldCenter();
+        if (side === "right" && vx < 0) return fieldCenter();
+        var t = (dest - sim.ballX) / vx;
+        if (t < 0) return sim.ballY;
+        return foldY(sim.ballY + sim.ballVy * t);
+      }
+
+      function refreshAi(sim, side, dt) {
+        var cfg = DIFFICULTY[sim.difficulty];
+        if (side === "left") sim.aiTimerL -= dt; else sim.aiTimerR -= dt;
+        var timer = side === "left" ? sim.aiTimerL : sim.aiTimerR;
+        if (timer > 0) return;
+        if (side === "left") sim.aiTimerL = cfg.reaction; else sim.aiTimerR = cfg.reaction;
+        var coming = side === "left" ? sim.ballVx < 0 : sim.ballVx > 0;
+        var aim = fieldCenter();
+        if (sim.phase === "attract" || coming) {
+          aim = cfg.predict && sim.phase !== "attract" ? predictY(sim, side) : sim.ballY;
+          if (sim.phase === "attract" && cfg.predict) aim = predictY(sim, side);
+          aim += (Math.random() * 2 - 1) * cfg.error;
+        }
+        if (side === "left") sim.aiTargetL = aim; else sim.aiTargetR = aim;
+      }
+
+      function movePaddle(p, dt, up, down, axis, pointer, aiTarget, aiSpeed) {
+        var vy = 0;
+        if (up && !down) vy = -HUMAN_SPEED;
+        else if (down && !up) vy = HUMAN_SPEED;
+        else if (Math.abs(axis) > 0.18) vy = axis * HUMAN_SPEED;
+        else if (pointer != null) {
+          var dy = pointer - p.y;
+          if (Math.abs(dy) > 1.5) vy = Math.sign(dy) * Math.min(HUMAN_SPEED, Math.abs(dy) / dt);
+        } else if (aiTarget != null) {
+          var dy2 = aiTarget - p.y;
+          if (Math.abs(dy2) > 2) vy = Math.sign(dy2) * Math.min(aiSpeed, Math.abs(dy2) / dt);
+        }
+        p.vy = vy;
+        p.y = clampPaddle(p.y + vy * dt);
+      }
+
+      function burst(sim, x, y, dir) {
+        for (var i = 0; i < 7; i++) {
+          var ang = (Math.random() - 0.5) * 1.4;
+          var sp = 80 + Math.random() * 220;
+          sim.sparks.push({
+            x: x, y: y,
+            vx: Math.cos(ang) * sp * dir, vy: Math.sin(ang) * sp,
+            life: 0.18 + Math.random() * 0.16, max: 0.34
+          });
+        }
+        if (sim.sparks.length > 48) sim.sparks.splice(0, sim.sparks.length - 48);
+      }
+
+      function bouncePaddle(sim, side) {
+        var paddle = side === "left" ? sim.left : sim.right;
+        var dir = side === "left" ? 1 : -1;
+        var offset = (sim.ballY - paddle.y) / (PADDLE_H / 2);
+        var clamped = Math.max(-1, Math.min(1, offset));
+        var incoming = Math.hypot(sim.ballVx, sim.ballVy);
+        var speed = Math.min(MAX_SPEED, incoming * 1.065 + 10);
+        var angle = clamped * 1.02;
+        var vx = Math.cos(angle) * speed * dir;
+        var vy = Math.sin(angle) * speed + paddle.vy * 0.28;
+        var mag = Math.hypot(vx, vy) || 1;
+        var capped = Math.min(MAX_SPEED, mag);
+        vx = (vx / mag) * capped; vy = (vy / mag) * capped;
+        if (Math.abs(vx) < capped * 0.42) {
+          var sign = Math.sign(vx) || dir;
+          vx = sign * capped * 0.42;
+          var vySign = Math.sign(vy) || (clamped >= 0 ? 1 : -1);
+          vy = vySign * Math.sqrt(Math.max(0, capped * capped - vx * vx));
+        }
+        sim.ballVx = vx; sim.ballVy = vy;
+        var face = faceX(side);
+        sim.ballX = side === "left" ? face + BALL_SIZE / 2 + 0.75 : face - BALL_SIZE / 2 - 0.75;
+        sim.rally += 1;
+        burst(sim, sim.ballX, sim.ballY, dir);
+        events.push(side === "left" ? "paddle-left" : "paddle-right");
+      }
+
+      function overlapsPaddle(y, paddle) {
+        var half = BALL_SIZE / 2;
+        var top = paddle.y - PADDLE_H / 2, bot = paddle.y + PADDLE_H / 2;
+        return y + half >= top && y - half <= bot;
+      }
+
+      function score(sim, who) {
+        if (sim.phase === "attract") {
+          launch(sim, who === "left" ? -1 : 1);
+          sim.rally = 0;
+          return;
+        }
+        if (who === "left") sim.scoreL += 1; else sim.scoreR += 1;
+        events.push(who === "left" ? "score-left" : "score-right");
+        sim.rally = 0;
+        if (sim.scoreL >= WIN_SCORE || sim.scoreR >= WIN_SCORE) {
+          sim.phase = "match";
+          sim.winner = sim.scoreL > sim.scoreR ? "left" : "right";
+          parkBall(sim);
+          events.push("match");
+          return;
+        }
+        sim.phase = "serve"; sim.resume = "serve";
+        sim.serveDir = who === "left" ? -1 : 1;
+        sim.serveTimer = 0.85;
+        parkBall(sim);
+      }
+
+      function integrateBall(sim, dt) {
+        var prevX = sim.ballX, prevY = sim.ballY;
+        sim.ballX += sim.ballVx * dt;
+        sim.ballY += sim.ballVy * dt;
+        var half = BALL_SIZE / 2;
+        var top = PLAY_TOP + half, bot = PLAY_BOT - half;
+        if (sim.ballY < top) {
+          sim.ballY = top; sim.ballVy = Math.abs(sim.ballVy); events.push("wall");
+        } else if (sim.ballY > bot) {
+          sim.ballY = bot; sim.ballVy = -Math.abs(sim.ballVy); events.push("wall");
+        }
+        function yAt(prevEdge, edge, face) {
+          var denom = prevEdge - edge;
+          var t = denom === 0 ? 1 : Math.max(0, Math.min(1, (prevEdge - face) / denom));
+          return prevY + (sim.ballY - prevY) * t;
+        }
+        if (sim.ballVx < 0) {
+          var faceL = faceX("left");
+          var prevEdgeL = prevX - half, edgeL = sim.ballX - half;
+          if (prevEdgeL >= faceL - 1 && edgeL <= faceL && overlapsPaddle(yAt(prevEdgeL, edgeL, faceL), sim.left)) bouncePaddle(sim, "left");
+        } else if (sim.ballVx > 0) {
+          var faceR = faceX("right");
+          var prevEdgeR = prevX + half, edgeR = sim.ballX + half;
+          if (prevEdgeR <= faceR + 1 && edgeR >= faceR && overlapsPaddle(yAt(prevEdgeR, edgeR, faceR), sim.right)) bouncePaddle(sim, "right");
+        }
+        if (sim.ballX < -BALL_SIZE) score(sim, "right");
+        else if (sim.ballX > COURT_W + BALL_SIZE) score(sim, "left");
+        else if (sim.ballVx !== 0 || sim.ballVy !== 0) {
+          sim.trail.push({ x: sim.ballX, y: sim.ballY });
+          if (sim.trail.length > 8) sim.trail.shift();
+        }
+      }
+
+      function tickSparks(sim, dt) {
+        for (var i = sim.sparks.length - 1; i >= 0; i--) {
+          var s = sim.sparks[i];
+          s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt;
+          if (s.life <= 0) sim.sparks.splice(i, 1);
+        }
+      }
+
+      function humanControls(sim, side) {
+        if (sim.phase === "attract") return false;
+        if (side === "right" && sim.mode === 1) return false;
+        return true;
+      }
+
+      function emptyInput() {
+        return { leftUp: false, leftDown: false, rightUp: false, rightDown: false,
+                 leftAxis: 0, rightAxis: 0, leftPointer: null, rightPointer: null };
+      }
+
+      function step(sim, dt, input) {
+        events.length = 0;
+        if (sim.phase === "paused" || sim.phase === "match") { tickSparks(sim, dt); return events; }
+        var cfg = DIFFICULTY[sim.difficulty];
+        var aiL = !humanControls(sim, "left");
+        var aiR = !humanControls(sim, "right");
+        if (aiL) refreshAi(sim, "left", dt);
+        if (aiR) refreshAi(sim, "right", dt);
+        movePaddle(sim.left, dt,
+          humanControls(sim, "left") && input.leftUp,
+          humanControls(sim, "left") && input.leftDown,
+          humanControls(sim, "left") ? input.leftAxis : 0,
+          humanControls(sim, "left") ? input.leftPointer : null,
+          aiL ? sim.aiTargetL : null, cfg.aiSpeed);
+        movePaddle(sim.right, dt,
+          humanControls(sim, "right") && input.rightUp,
+          humanControls(sim, "right") && input.rightDown,
+          humanControls(sim, "right") ? input.rightAxis : 0,
+          humanControls(sim, "right") ? input.rightPointer : null,
+          aiR ? sim.aiTargetR : null, cfg.aiSpeed);
+        if (sim.phase === "serve") {
+          sim.serveTimer -= dt;
+          if (sim.serveTimer <= 0) {
+            launch(sim, sim.serveDir);
+            sim.phase = "play"; sim.resume = "play";
+            events.push("serve");
+          }
+          tickSparks(sim, dt);
+          return events;
+        }
+        if (sim.phase === "play") {
+          /* Gentle time-based ramp: the longer a rally runs, the quicker
+             the ball gets — a slow creep, capped at MAX_SPEED. */
+          sim.playTime += dt;
+          var spd = Math.hypot(sim.ballVx, sim.ballVy);
+          if (spd > 0 && spd < MAX_SPEED) {
+            var grown = Math.min(MAX_SPEED, spd * (1 + SPEED_RAMP * dt));
+            var k = grown / spd;
+            sim.ballVx *= k;
+            sim.ballVy *= k;
+          }
+        }
+        integrateBall(sim, dt);
+        tickSparks(sim, dt);
+        return events;
+      }
+
+      /* ============ Drawing (ported from Grok's draw.ts) ============ */
+      var CRT = "#000000";
+      var RAINBOW = ["#ffe600", "#ff2a2a", "#ffb8de", "#00e8ff", "#ffb847", "#5b5bff"];
+
+      /* Color fade: 0 = Pac-Man yellow chrome, 1 = full Pac-Man palette
+         (yellow, Blinky red, Pinky pink, Inky cyan, Clyde orange, maze
+         blue). Advances while a match is in play, then stays for the
+         rest of the session. Same timing and shapes as before. */
+      var rainbowMix = 0;
+      var RAINBOW_SECONDS = 12;
+      var CLASSIC_RGB = [255, 255, 255];
+      var AMBER_RGB = [255, 230, 0];
+      var MUTED_RGB = [199, 201, 255];
+      var RAINBOW_RGB = [[255, 230, 0], [255, 42, 42], [255, 184, 222], [0, 232, 255], [255, 184, 71], [91, 91, 255]];
+      var DIFF_RGB = [[255, 42, 42], [255, 184, 222], [0, 232, 255]];
+      function lerpRgb(a, b, t) {
+        return [Math.round(a[0] + (b[0] - a[0]) * t),
+                Math.round(a[1] + (b[1] - a[1]) * t),
+                Math.round(a[2] + (b[2] - a[2]) * t)];
+      }
+      function rgbCss(c) { return "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")"; }
+      function mixWhite(i) { return rgbCss(lerpRgb(CLASSIC_RGB, RAINBOW_RGB[i], rainbowMix)); }
+      function applyFade() {
+        var root = document.documentElement.style;
+        for (var i = 0; i < 6; i++) root.setProperty("--s" + (i + 1), rgbCss(lerpRgb(AMBER_RGB, RAINBOW_RGB[i], rainbowMix)));
+        for (var j = 0; j < 3; j++) root.setProperty("--d" + (j + 1), rgbCss(lerpRgb(MUTED_RGB, DIFF_RGB[j], rainbowMix)));
+      }
+      function rainbowGrad(ctx, x0, y0, x1, y1) {
+        var g = ctx.createLinearGradient(x0, y0, x1, y1);
+        for (var i = 0; i < RAINBOW.length; i++) g.addColorStop(i / (RAINBOW.length - 1), mixWhite(i));
+        return g;
+      }
+
+      /* ---- Crisp 3D helpers: rounded shapes, gloss, soft shadows ---- */
+      function rr(ctx, x, y, w, h, r) {
+        r = Math.max(0, Math.min(r, w / 2, h / 2));
+        ctx.beginPath();
+        if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); return; }
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.arcTo(x + w, y, x + w, y + r, r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+        ctx.lineTo(x + r, y + h);
+        ctx.arcTo(x, y + h, x, y + h - r, r);
+        ctx.lineTo(x, y + r);
+        ctx.arcTo(x, y, x + r, y, r);
+        ctx.closePath();
+      }
+      /* Same hue, pushed toward white (t > 0) or black (t < 0).
+         Accepts both rgb() strings and #hex colors — the hex colors
+         used all over the Pac-Man palette used to parse to NaN here,
+         which broke the gloss gradients on the ghost, the Invader,
+         the maze walls and the bonus pill. */
+      function shadeCss(c, t) {
+        var r, g, b;
+        if (c.charAt(0) === "#") {
+          var hex = c.slice(1);
+          if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+          r = parseInt(hex.slice(0, 2), 16);
+          g = parseInt(hex.slice(2, 4), 16);
+          b = parseInt(hex.slice(4, 6), 16);
+        } else {
+          var m = c.match(/\d+/g);
+          if (!m || m.length < 3) return c;
+          r = Number(m[0]); g = Number(m[1]); b = Number(m[2]);
+        }
+        if (!isFinite(r + g + b)) return c;
+        function sh(v) { return Math.round(t >= 0 ? v + (255 - v) * t : v * (1 + t)); }
+        return "rgb(" + sh(r) + "," + sh(g) + "," + sh(b) + ")";
+      }
+      /* Vertical glossy gradient in one hue: bright top, deep bottom */
+      function glossGrad(ctx, y0, y1, color) {
+        var g = ctx.createLinearGradient(0, y0, 0, y1);
+        g.addColorStop(0, shadeCss(color, 0.38));
+        g.addColorStop(0.45, color);
+        g.addColorStop(1, shadeCss(color, -0.30));
+        return g;
+      }
+      /* Dark offset duplicate underneath = instant depth on lettering */
+      function text3d(ctx, txt, x, y, color, dy) {
+        ctx.save();
+        ctx.fillStyle = "rgba(0,0,0,0.55)";
+        ctx.fillText(txt, x, y + (dy || 2));
+        ctx.fillStyle = color;
+        ctx.fillText(txt, x, y);
+        ctx.restore();
+      }
+      var SEGS = {
+        0: [0,1,2,3,4,5], 1: [1,2], 2: [0,1,6,4,3], 3: [0,1,6,2,3], 4: [5,6,1,2],
+        5: [0,5,6,2,3], 6: [0,5,4,3,2,6], 7: [0,1,2], 8: [0,1,2,3,4,5,6], 9: [0,1,2,3,5,6]
+      };
+
+      function drawDigit(ctx, x, y, d, lit) {
+        var w = 36, h = 62, t = 7, g = 2;
+        var on = {};
+        (SEGS[d] || []).forEach(function (n) { on[n] = true; });
+        ctx.globalAlpha = lit ? 1 : 0.12;
+        function has(n) { return lit ? !!on[n] : true; }
+        function seg(sx, sy, sw, sh) { rr(ctx, sx, sy, sw, sh, Math.min(sw, sh) / 2); ctx.fill(); }
+        if (has(0)) seg(x + t + g, y, w - 2 * (t + g), t);
+        if (has(5)) seg(x, y + t + g, t, h / 2 - t - g * 1.5);
+        if (has(1)) seg(x + w - t, y + t + g, t, h / 2 - t - g * 1.5);
+        if (has(6)) seg(x + t + g, y + h / 2 - t / 2, w - 2 * (t + g), t);
+        if (has(4)) seg(x, y + h / 2 + g, t, h / 2 - t - g * 1.5);
+        if (has(2)) seg(x + w - t, y + h / 2 + g, t, h / 2 - t - g * 1.5);
+        if (has(3)) seg(x + t + g, y + h - t, w - 2 * (t + g), t);
+        ctx.globalAlpha = 1;
+      }
+
+      function drawScore(ctx, value, cx, colorA, colorB) {
+        var digits = ("0" + Math.max(0, Math.min(99, value))).slice(-2);
+        var w = 36, gap = 10, total = w * 2 + gap;
+        var x = cx - total / 2, y = (SCORE_BAND - 62) / 2;
+        /* Soft drop shadow pass, then the lit digits, then a gloss sheen */
+        ctx.save();
+        ctx.translate(0, 2.5);
+        ctx.fillStyle = "rgba(0,0,0,0.5)";
+        drawDigit(ctx, x, y, Number(digits[0]), true);
+        drawDigit(ctx, x + w + gap, y, Number(digits[1]), true);
+        ctx.restore();
+        ctx.fillStyle = colorA;
+        drawDigit(ctx, x, y, Number(digits[0]), false);
+        drawDigit(ctx, x, y, Number(digits[0]), true);
+        ctx.fillStyle = colorB;
+        drawDigit(ctx, x + w + gap, y, Number(digits[1]), false);
+        drawDigit(ctx, x + w + gap, y, Number(digits[1]), true);
+        var sheen = ctx.createLinearGradient(0, y, 0, y + 30);
+        sheen.addColorStop(0, "rgba(255,255,255,0.30)");
+        sheen.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = sheen;
+        drawDigit(ctx, x, y, Number(digits[0]), true);
+        drawDigit(ctx, x + w + gap, y, Number(digits[1]), true);
+      }
+
+      function drawPaddle(ctx, x, y) {
+        var w = PADDLE_W, h = PADDLE_H, r = w / 2;
+        /* Same rounded bar, same size — left bar is Pac-Man yellow,
+           right bar is Blinky red, both with the same gloss as before */
+        var paddleCol = x < COURT_W / 2 ? "#ffe600" : "#ff2a2a";
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,0.55)";
+        ctx.shadowBlur = 9;
+        ctx.shadowOffsetX = 3;
+        ctx.shadowOffsetY = 4;
+        ctx.fillStyle = glossGrad(ctx, y, y + h, paddleCol);
+        rr(ctx, x, y, w, h, r); ctx.fill();
+        ctx.restore();
+        /* Glossy skin: light wraps the top half, depth at the bottom */
+        var gloss = ctx.createLinearGradient(0, y, 0, y + h);
+        gloss.addColorStop(0, "rgba(255,255,255,0.34)");
+        gloss.addColorStop(0.45, "rgba(255,255,255,0.05)");
+        gloss.addColorStop(0.8, "rgba(0,0,0,0.10)");
+        gloss.addColorStop(1, "rgba(0,0,0,0.30)");
+        ctx.fillStyle = gloss;
+        rr(ctx, x, y, w, h, r); ctx.fill();
+        /* Inner bevel + bright cap highlight */
+        ctx.strokeStyle = "rgba(0,0,0,0.28)";
+        ctx.lineWidth = 1.5;
+        rr(ctx, x + 2.5, y + 2.5, w - 5, h - 5, r - 2); ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,0.55)";
+        rr(ctx, x + 5, y + 4, w - 10, 9, 4.5); ctx.fill();
+        /* Slim sheen running down the striking face */
+        var sheenX = ctx.createLinearGradient(x, 0, x + w, 0);
+        sheenX.addColorStop(0, "rgba(255,255,255,0)");
+        sheenX.addColorStop(0.5, "rgba(255,255,255,0.20)");
+        sheenX.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = sheenX;
+        rr(ctx, x + 3, y + 14, w - 6, h - 28, (w - 6) / 2); ctx.fill();
+      }
+
+      /* ---- Juice state (hit-stop, paddle squash, match point,
+         win confetti + zoom punch). Driven from the frame loop;
+         everything here is skipped or softened under
+         prefers-reduced-motion. ---- */
+      var hitStop = 0, squashL = 0, squashR = 0;
+      var matchPointTimer = 0, winPunchT = 0;
+      var confetti = [];
+
+      /* Draw a paddle with a brief squash on the hit frame: it
+         bulges wide and shortens for a few frames, then springs back */
+      function drawPaddleSquash(ctx, x, centerY, squash) {
+        var top = centerY - PADDLE_H / 2;
+        if (!squash || squash < 0.01) { drawPaddle(ctx, x, top); return; }
+        ctx.save();
+        ctx.translate(x + PADDLE_W / 2, centerY);
+        ctx.scale(1 + 0.22 * squash, 1 - 0.20 * squash);
+        ctx.translate(-(x + PADDLE_W / 2), -centerY);
+        drawPaddle(ctx, x, top);
+        ctx.restore();
+      }
+
+      function drawCourt(ctx, sim, cssW, cssH, dpr, shakeX, shakeY, flash) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = CRT;
+        ctx.fillRect(0, 0, cssW, cssH);
+        /* Always one uniform scale, centered — in every mode,
+           including full screen. The court is never stretched wider
+           or taller than its true 800×560 shape (that non-uniform
+           stretch was what made the ball oval and the paddles fat
+           in Chrome). In full screen the court grows to the largest
+           undistorted size that fits and the rest of the screen
+           stays black, so it still reads as edge-to-edge play. */
+        var scale = Math.min(cssW / COURT_W, cssH / COURT_H);
+        /* Win zoom-punch: the whole court breathes out ~4% and
+           settles back over about half a second */
+        if (winPunchT > 0) scale *= 1 + 0.04 * winPunchT;
+        var ox = (cssW - COURT_W * scale) / 2 + shakeX;
+        var oy = (cssH - COURT_H * scale) / 2 + shakeY;
+        ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
+
+        /* Clean modern court: a soft sheen up top and a gentle floor
+           shadow along the bottom — depth without any film or grain */
+        var sheen = ctx.createLinearGradient(0, 0, 0, COURT_H * 0.5);
+        sheen.addColorStop(0, "rgba(255,255,255,0.055)");
+        sheen.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = sheen;
+        ctx.fillRect(0, 0, COURT_W, COURT_H * 0.5);
+        var floorShade = ctx.createLinearGradient(0, COURT_H * 0.78, 0, COURT_H);
+        floorShade.addColorStop(0, "rgba(0,0,0,0)");
+        floorShade.addColorStop(1, "rgba(0,0,0,0.35)");
+        ctx.fillStyle = floorShade;
+        ctx.fillRect(0, COURT_H * 0.78, COURT_W, COURT_H * 0.22);
+
+        /* Zack Man maze backdrop inside the court: pellet dots in neat
+           rows, a soft maze-blue glow, and faint maze corridor lines
+           running behind the play — decoration only, the court size
+           and play area are exactly the same. */
+        ctx.save();
+        ctx.globalAlpha = 0.10;
+        ctx.strokeStyle = "#5b5bff";
+        ctx.lineWidth = 2;
+        for (var mazeX = 92; mazeX < COURT_W - 40; mazeX += 92) {
+          if (Math.abs(mazeX - COURT_W / 2) < 20) continue;
+          ctx.beginPath(); ctx.moveTo(mazeX, PLAY_TOP + 14); ctx.lineTo(mazeX, PLAY_BOT - 14); ctx.stroke();
+        }
+        for (var mazeY = PLAY_TOP + 68; mazeY < PLAY_BOT - 30; mazeY += 92) {
+          ctx.beginPath(); ctx.moveTo(24, mazeY); ctx.lineTo(COURT_W - 24, mazeY); ctx.stroke();
+        }
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = "#ffe9a8";
+        for (var dotY = PLAY_TOP + 26; dotY < PLAY_BOT - 10; dotY += 46) {
+          for (var dotX = 34; dotX < COURT_W - 10; dotX += 46) {
+            if (Math.abs(dotX - COURT_W / 2) < 14) continue;
+            ctx.beginPath(); ctx.arc(dotX, dotY, 2.2, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 0.07;
+        ctx.fillStyle = "#5b5bff";
+        ctx.fillRect(0, PLAY_TOP, COURT_W, PLAY_BOT - PLAY_TOP);
+        ctx.restore();
+
+        /* Top and bottom walls: same beveled bars, same spots — solid
+           Zack Man maze blue with the classic double-wall look: a dark
+           outer edge and a bright neon line running through the bar */
+        ctx.fillStyle = glossGrad(ctx, SCORE_BAND, SCORE_BAND + WALL_T, "#2b2bde");
+        ctx.fillRect(0, SCORE_BAND, COURT_W, WALL_T);
+        ctx.fillStyle = glossGrad(ctx, PLAY_BOT, COURT_H, "#2b2bde");
+        ctx.fillRect(0, PLAY_BOT, COURT_W, COURT_H - PLAY_BOT);
+        ctx.fillStyle = "rgba(255,255,255,0.5)";
+        ctx.fillRect(0, SCORE_BAND, COURT_W, 1.5);
+        ctx.fillRect(0, PLAY_BOT, COURT_W, 1.5);
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.fillRect(0, SCORE_BAND + WALL_T - 1.5, COURT_W, 1.5);
+        ctx.fillRect(0, COURT_H - 1.5, COURT_W, 1.5);
+        ctx.fillStyle = "rgba(139,139,255,0.95)";
+        ctx.fillRect(0, SCORE_BAND + WALL_T / 2 - 0.75, COURT_W, 1.5);
+        ctx.fillRect(0, PLAY_BOT + (COURT_H - PLAY_BOT) / 2 - 0.75, COURT_W, 1.5);
+
+        /* Maze corner brackets just inside the four corners of the
+           play field — the maze's own framing lines, drawn over the
+           backdrop only; the ball and paddles play right over them */
+        ctx.save();
+        ctx.strokeStyle = "rgba(91,91,255,0.55)";
+        ctx.lineWidth = 2.5;
+        var cLen = 30, cIn = 10;
+        ctx.beginPath();
+        ctx.moveTo(cIn, PLAY_TOP + cIn + cLen); ctx.lineTo(cIn, PLAY_TOP + cIn); ctx.lineTo(cIn + cLen, PLAY_TOP + cIn);
+        ctx.moveTo(COURT_W - cIn - cLen, PLAY_TOP + cIn); ctx.lineTo(COURT_W - cIn, PLAY_TOP + cIn); ctx.lineTo(COURT_W - cIn, PLAY_TOP + cIn + cLen);
+        ctx.moveTo(COURT_W - cIn, PLAY_BOT - cIn - cLen); ctx.lineTo(COURT_W - cIn, PLAY_BOT - cIn); ctx.lineTo(COURT_W - cIn - cLen, PLAY_BOT - cIn);
+        ctx.moveTo(cIn + cLen, PLAY_BOT - cIn); ctx.lineTo(cIn, PLAY_BOT - cIn); ctx.lineTo(cIn, PLAY_BOT - cIn - cLen);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(20,20,120,0.6)";
+        ctx.lineWidth = 1.2;
+        var cIn2 = cIn + 5;
+        ctx.beginPath();
+        ctx.moveTo(cIn2, PLAY_TOP + cIn2 + cLen - 5); ctx.lineTo(cIn2, PLAY_TOP + cIn2); ctx.lineTo(cIn2 + cLen - 5, PLAY_TOP + cIn2);
+        ctx.moveTo(COURT_W - cIn2 - cLen + 5, PLAY_TOP + cIn2); ctx.lineTo(COURT_W - cIn2, PLAY_TOP + cIn2); ctx.lineTo(COURT_W - cIn2, PLAY_TOP + cIn2 + cLen - 5);
+        ctx.moveTo(COURT_W - cIn2, PLAY_BOT - cIn2 - cLen + 5); ctx.lineTo(COURT_W - cIn2, PLAY_BOT - cIn2); ctx.lineTo(COURT_W - cIn2 - cLen + 5, PLAY_BOT - cIn2);
+        ctx.moveTo(cIn2 + cLen - 5, PLAY_BOT - cIn2); ctx.lineTo(cIn2, PLAY_BOT - cIn2); ctx.lineTo(cIn2, PLAY_BOT - cIn2 - cLen + 5);
+        ctx.stroke();
+        ctx.restore();
+
+        /* Center line: same dashes, same spots — now pellet-cream,
+           like a trail of dots down the middle of the maze */
+        ctx.globalAlpha = 0.9;
+        var dashIdx = 0;
+        for (var y = PLAY_TOP + 18; y < PLAY_BOT - 16; y += 28) {
+          ctx.fillStyle = "rgba(0,0,0,0.4)";
+          rr(ctx, COURT_W / 2 - 4, y + 2, 8, 14, 4); ctx.fill();
+          ctx.fillStyle = glossGrad(ctx, y, y + 14, "#ffe9a8");
+          rr(ctx, COURT_W / 2 - 4, y, 8, 14, 4); ctx.fill();
+          dashIdx += 1;
+        }
+        ctx.globalAlpha = 1;
+
+        drawScore(ctx, sim.scoreL, COURT_W * 0.28, "#ffe600", "#ffe600");
+        drawScore(ctx, sim.scoreR, COURT_W * 0.72, "#00e8ff", "#ff2a2a");
+
+        /* Player labels under the scores, so who's who never
+           depends on color alone */
+        ctx.save();
+        ctx.font = "8px 'Press Start 2P', monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(0,0,0,0.55)";
+        ctx.fillText(sim.mode === 2 ? "P1" : "YOU", COURT_W * 0.28, 95.5);
+        ctx.fillText(sim.mode === 2 ? "P2" : "CPU", COURT_W * 0.72, 95.5);
+        ctx.fillStyle = "rgba(255,255,255,0.92)";
+        ctx.fillText(sim.mode === 2 ? "P1" : "YOU", COURT_W * 0.28, 94);
+        ctx.fillText(sim.mode === 2 ? "P2" : "CPU", COURT_W * 0.72, 94);
+        ctx.restore();
+
+        /* Retro score-band furniture: HI-RALLY in the middle,
+           the Invader patrols this band, and attract mode blinks
+           its INSERT COIN come-on like a machine on the arcade floor */
+        ctx.save();
+        ctx.font = "9px 'Press Start 2P', monospace";
+        ctx.textAlign = "center";
+        ctx.globalAlpha = 0.9;
+        var hiTxt = "HI-RALLY " + (typeof profile !== "undefined" ? profile.bestRally : 0);
+        text3d(ctx, hiTxt, COURT_W / 2, 24, mixWhite(2), 2);
+        ctx.restore();
+        if (typeof drawInvader === "function") { try { drawInvader(ctx); } catch (e) {} }
+        if (sim.phase === "attract" && Math.floor(Date.now() / 530) % 2 === 0) {
+          ctx.save();
+          ctx.font = "13px 'Press Start 2P', monospace";
+          ctx.textAlign = "center";
+          text3d(ctx, "INSERT COIN", COURT_W / 2, PLAY_BOT - 58, "#ffe600", 2.5);
+          ctx.font = "9px 'Press Start 2P', monospace";
+          text3d(ctx, "1 COIN · 1 PLAY — OR JUST PRESS START, IT'S FREE", COURT_W / 2, PLAY_BOT - 34, "#ffffff", 2);
+          ctx.restore();
+        }
+
+        /* Paddles: plump rounded bars with a soft drop shadow, a glossy
+           rainbow skin, an inner bevel line and a bright cap highlight */
+        drawPaddleSquash(ctx, PADDLE_INSET, sim.left.y, squashL);
+        drawPaddleSquash(ctx, COURT_W - PADDLE_INSET - PADDLE_W, sim.right.y, squashR);
+
+        var tick = Math.floor(Date.now() / 120);
+        for (var i = 0; i < sim.trail.length; i++) {
+          var t = sim.trail[i];
+          ctx.fillStyle = mixWhite((tick + i) % RAINBOW.length);
+          ctx.globalAlpha = ((i + 1) / sim.trail.length) * 0.35;
+          rr(ctx, t.x - BALL_SIZE / 2, t.y - BALL_SIZE / 2, BALL_SIZE, BALL_SIZE, 5); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        for (var j = 0; j < sim.sparks.length; j++) {
+          var s = sim.sparks[j];
+          ctx.fillStyle = mixWhite(j % RAINBOW.length);
+          ctx.globalAlpha = Math.max(0, s.life / s.max);
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        if (sim.phase !== "match" && !(typeof pacMan !== "undefined" && pacMan.state === "gulp")) {
+          /* The ball: a plump glossy sphere — soft shadow under it,
+             radial rainbow skin, bright specular dot on top */
+          var bx = sim.ballX, by = sim.ballY, br = BALL_SIZE / 2 + 1;
+          var ballColor = mixWhite(tick % RAINBOW.length);
+          ctx.save();
+          ctx.shadowColor = "rgba(0,0,0,0.55)";
+          ctx.shadowBlur = 7;
+          ctx.shadowOffsetY = 4;
+          ctx.fillStyle = ballColor;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          var ballGrad = ctx.createRadialGradient(bx - br * 0.35, by - br * 0.4, br * 0.15, bx, by, br * 1.05);
+          ballGrad.addColorStop(0, shadeCss(ballColor, 0.55));
+          ballGrad.addColorStop(0.55, ballColor);
+          ballGrad.addColorStop(1, shadeCss(ballColor, -0.35));
+          ctx.fillStyle = ballGrad;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,0.85)";
+          ctx.beginPath();
+          ctx.arc(bx - br * 0.34, by - br * 0.42, br * 0.26, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        /* Zack Man + Pong Girl cameo, on top of the court */
+        if (typeof drawPacMan === "function") { try { drawPacMan(ctx); } catch (e) {} }
+
+        /* Win confetti: a burst of palette-colored paper that
+           flutters down and fades — drawn in court space so it
+           letterboxes with everything else */
+        for (var cf = 0; cf < confetti.length; cf++) {
+          var cp2 = confetti[cf];
+          ctx.save();
+          ctx.translate(cp2.x, cp2.y);
+          ctx.rotate(cp2.rot);
+          ctx.globalAlpha = Math.max(0, Math.min(1, cp2.life / 0.8));
+          ctx.fillStyle = cp2.color;
+          ctx.fillRect(-cp2.w / 2, -cp2.h / 2, cp2.w, cp2.h);
+          ctx.restore();
+        }
+        ctx.globalAlpha = 1;
+
+        /* MATCH POINT flash: one side is a point from the set */
+        if (matchPointTimer > 0 && sim.phase !== "match") {
+          ctx.save();
+          ctx.font = "19px 'Press Start 2P', monospace";
+          ctx.textAlign = "center";
+          ctx.globalAlpha = Math.min(1, matchPointTimer);
+          text3d(ctx, "MATCH POINT", COURT_W / 2, fieldCenter() - 56, "#ffe600", 3);
+          ctx.restore();
+        }
+
+        if (flash > 0.01) {
+          ctx.fillStyle = rainbowGrad(ctx, 0, 0, COURT_W, 0);
+          ctx.globalAlpha = Math.min(0.28, flash);
+          ctx.fillRect(0, 0, COURT_W, COURT_H);
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      /* ============ Audio (ported from Grok's audio.ts) ============ */
+      function PongAudio() {
+        this.ctx = null; this.master = null; this.sfx = null; this.muted = false;
+      }
+      PongAudio.prototype.unlock = function () {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!this.ctx) {
+          this.ctx = new Ctx({ latencyHint: "interactive" });
+          this.master = this.ctx.createGain();
+          this.sfx = this.ctx.createGain();
+          this.sfx.connect(this.master);
+          this.master.connect(this.ctx.destination);
+          this.master.gain.value = this.muted ? 0 : 0.8;
+        }
+        if (this.ctx.state === "suspended") this.ctx.resume();
+      };
+      PongAudio.prototype.setMuted = function (muted) {
+        this.muted = muted;
+        if (!this.ctx || !this.master) return;
+        this.master.gain.setTargetAtTime(muted ? 0 : 0.8, this.ctx.currentTime, 0.02);
+      };
+      PongAudio.prototype.resume = function () {
+        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+      };
+      PongAudio.prototype.tone = function (freq, dur, when, gain, pan) {
+        if (!this.ctx || !this.sfx || this.muted) return;
+        try {
+        var t = this.ctx.currentTime + when;
+        var osc = this.ctx.createOscillator();
+        var g = this.ctx.createGain();
+        var p = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+        osc.type = "square";
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(g);
+        if (p) { p.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), t); g.connect(p); p.connect(this.sfx); }
+        else g.connect(this.sfx);
+        osc.start(t);
+        osc.stop(t + dur + 0.02);
+        } catch (err) { /* a failed beep must never stop the game */ }
+      };
+      PongAudio.prototype.paddle = function (side, x, rally) {
+        /* The blip climbs as the rally builds — your ears can hear
+           the rally getting serious before your eyes check the count */
+        var rise = 1 + Math.min(rally || 0, 24) * 0.028;
+        this.tone((side === "left" ? 620 : 440) * rise, 0.07, 0, 0.16, (x / COURT_W) * 2 - 1);
+      };
+      PongAudio.prototype.wall = function (x) {
+        this.tone(210, 0.045, 0, 0.08, (x / COURT_W) * 2 - 1);
+      };
+      PongAudio.prototype.score = function () {
+        this.tone(196, 0.16, 0, 0.18, 0);
+        this.tone(140, 0.22, 0.14, 0.16, 0);
+      };
+      PongAudio.prototype.serve = function () { this.tone(520, 0.05, 0, 0.08, 0); };
+      PongAudio.prototype.waka = function (flip) {
+        this.tone(flip ? 540 : 380, 0.07, 0, 0.10, 0);
+        this.tone(flip ? 380 : 540, 0.07, 0.06, 0.08, 0);
+      };
+      PongAudio.prototype.gulp = function () {
+        this.tone(180, 0.10, 0, 0.16, 0);
+        this.tone(120, 0.14, 0.08, 0.16, 0);
+      };
+      PongAudio.prototype.spit = function () {
+        this.tone(720, 0.06, 0, 0.14, 0);
+        this.tone(980, 0.08, 0.05, 0.12, 0);
+      };
+      PongAudio.prototype.pacSpawn = function () {
+        var notes = [523, 659, 784, 1046];
+        for (var i = 0; i < notes.length; i++) this.tone(notes[i], 0.09, i * 0.07, 0.10, 0);
+      };
+      PongAudio.prototype.coin = function () {
+        /* Classic two-tone coin drop: high blip, then the ring */
+        this.tone(988, 0.08, 0, 0.14, 0);
+        this.tone(1319, 0.32, 0.08, 0.14, 0);
+      };
+      PongAudio.prototype.cherry = function () {
+        var notes = [1046, 1318, 1568];
+        for (var i = 0; i < notes.length; i++) this.tone(notes[i], 0.08, i * 0.06, 0.11, 0);
+      };
+      PongAudio.prototype.powerPellet = function () {
+        this.tone(160, 0.16, 0, 0.15, 0);
+        this.tone(110, 0.22, 0.1, 0.15, 0);
+      };
+      PongAudio.prototype.pew = function () {
+        if (!this.ctx || this.muted) return;
+        try {
+          var t = this.ctx.currentTime;
+          var osc = this.ctx.createOscillator(); var g = this.ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(920, t);
+          osc.frequency.exponentialRampToValueAtTime(180, t + 0.14);
+          g.gain.setValueAtTime(0.05, t);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+          osc.connect(g); g.connect(this.sfx);
+          osc.start(t); osc.stop(t + 0.16);
+        } catch (err) {}
+      };
+
+      /* ============ Zack Man guest star ============
+         Pops up every so often, chomps across the court eating a line
+         of pellets, chased by a little ghost. If he catches the ball
+         he swallows it, does a happy gulp, then spits it back out
+         faster the other way. Pure chaos, made for the highlight clip. */
+      var pacMan = {
+        active: false, state: "idle", x: -70, y: 320, dir: 1,
+        speed: 300, mouthPhase: 0, nextSpawn: 1.8, gulp: 0,
+        wakaTimer: 0, wakaFlip: false, popTimer: 0, pellets: [],
+        savedVx: 0, savedVy: 0, bob: 0,
+        /* Cameo burst: 3 runs back-to-back so a short TikTok loop
+           catches him 2-3 times, then a longer breather. */
+        runsLeft: 3, runIndex: 0, vy: 0, baseY: 320, wave: 0,
+        meeting: false, heartTimer: 0,
+        powerTimer: 0, ghostColor: "#ff2a2a",
+        bonusTimer: 0, bonusLabel: ""
+      };
+      /* Pong Girl — red bow, joins every cameo. Run 1 she follows,
+         run 2 she leads the chase, run 3 they meet in the middle. */
+      var msPac = { active: false, x: -180, y: 320, dir: 1, mouthPhase: 2.1 };
+
+      /* ============ More retro guests ============
+         Ghost squad: a different classic ghost chases each run —
+         Blinky (red), Pinky (pink), Inky (cyan). A power pellet
+         turns whoever it is blue and scared for a few seconds. */
+      var GHOSTS = [
+        { color: "#ff2a2a", name: "BLINKY" },
+        { color: "#ffb8de", name: "PINKY" },
+        { color: "#00e8ff", name: "INKY" }
+      ];
+      /* Space Invader: patrols the SCORE BAND only (never the play
+         field), steps side to side in that stop-motion invader way,
+         and fires a little pixel shot that fizzles on the wall. */
+      var invader = { active: false, x: -60, y: 46, dir: 1, step: 0, nextSpawn: 6, shotY: -1, shotTimer: 0 };
+      var INVADER_ROWS = [
+        [0,0,1,0,0,0,0,1,0,0,0],
+        [0,0,0,1,0,0,0,1,0,0,0],
+        [0,0,1,1,1,1,1,1,1,0,0],
+        [0,1,1,0,1,1,1,0,1,1,0],
+        [1,1,1,1,1,1,1,1,1,1,1],
+        [1,0,1,1,1,1,1,1,1,0,1],
+        [1,0,1,0,0,0,0,0,1,0,1],
+        [0,0,0,1,1,0,1,1,0,0,0]
+      ];
+
+      /* Cherry bonus: appears mid-court on the second run of each
+         cameo burst. Zack or Pong Girl eating it = sparkles + jingle. */
+      var cherry = { active: false, x: 400, y: 330, eaten: 0 };
+      var retroCredits = 0;
+
+      function spawnPacMan() {
+        pacMan.ghostColor = GHOSTS[pacMan.runIndex % GHOSTS.length].color;
+        pacMan.powerTimer = 0;
+        /* Cherry bonus waits mid-court on the second run */
+        cherry.active = pacMan.runIndex === 1;
+        cherry.x = COURT_W / 2 + 120;
+        cherry.y = fieldCenter() - 30;
+        pacMan.meeting = pacMan.runIndex === 2;
+        pacMan.heartTimer = 0;
+        if (pacMan.meeting) {
+          /* Finale: they start from opposite sides and meet mid-court */
+          pacMan.dir = 1; pacMan.x = -46;
+          msPac.dir = -1; msPac.x = COURT_W + 46;
+          pacMan.baseY = fieldCenter();
+        } else if (pacMan.runIndex === 1) {
+          /* She leads this one — he chases her back across */
+          pacMan.dir = -1; pacMan.x = COURT_W + 46;
+          msPac.dir = -1; msPac.x = pacMan.x + pacMan.dir * 76;
+          pacMan.baseY = fieldCenter() + 88;
+        } else {
+          /* Opener: he leads left-to-right, she follows close behind */
+          pacMan.dir = 1; pacMan.x = -46;
+          msPac.dir = 1; msPac.x = pacMan.x - 76;
+          pacMan.baseY = fieldCenter() - 92;
+        }
+        pacMan.baseY = Math.max(PLAY_TOP + 52, Math.min(PLAY_BOT - 52, pacMan.baseY));
+        pacMan.y = pacMan.baseY;
+        msPac.y = pacMan.baseY;
+        msPac.active = true;
+        pacMan.vy = 0;
+        /* Moderate pace: crosses in ~3.5s — clearly traveling,
+           not a blur, and never hogs the court. */
+        pacMan.speed = 218 + pacMan.runIndex * 10;
+        pacMan.state = "run";
+        pacMan.active = true;
+        pacMan.popTimer = pacMan.runIndex === 0 ? 1.25 : 0.8;
+        pacMan.wakaTimer = 0;
+        pacMan.wave = 0;
+        pacMan.pellets = [];
+        /* Pellets trace the same weave they'll travel, through
+           the middle of the court — up, down, zigzag. */
+        var pelletIdx = 0;
+        for (var px = 70; px < COURT_W - 40; px += 52) {
+          var py2 = pacMan.meeting ? pacMan.baseY : pacMan.baseY + Math.sin(px * 0.011) * 42;
+          /* Every 5th pellet is a big power pellet */
+          pacMan.pellets.push({ x: px, y: Math.max(PLAY_TOP + 28, Math.min(PLAY_BOT - 28, py2)), eaten: false, power: pelletIdx % 5 === 2 });
+          pelletIdx += 1;
+        }
+        if (pacMan.runIndex === 0 && typeof audio !== "undefined" && audio) audio.pacSpawn();
+      }
+
+      function updatePacMan(dt, simRef) {
+        if (simRef.phase === "paused" || simRef.phase === "match") return;
+        if (!pacMan.active) {
+          pacMan.nextSpawn -= dt;
+          if (pacMan.nextSpawn <= 0) spawnPacMan();
+          return;
+        }
+        pacMan.bob += dt * 10;
+        if (pacMan.popTimer > 0) pacMan.popTimer -= dt;
+        if (pacMan.bonusTimer > 0) pacMan.bonusTimer -= dt;
+
+        if (pacMan.state === "heart") {
+          pacMan.heartTimer -= dt;
+          msPac.mouthPhase += dt * 6;
+          pacMan.mouthPhase += dt * 6;
+          if (pacMan.heartTimer <= 0) {
+            /* Off they go together, her tucked in behind him */
+            pacMan.state = "run";
+            pacMan.meeting = false;
+            msPac.dir = 1;
+            msPac.x = pacMan.x - 48;
+            msPac.y = pacMan.y;
+          }
+          return;
+        }
+
+        if (pacMan.state === "gulp") {
+          pacMan.gulp -= dt;
+          /* Ball rides inside his belly while he gloats */
+          simRef.ballX = pacMan.x;
+          simRef.ballY = pacMan.y;
+          simRef.ballVx = 0; simRef.ballVy = 0;
+          if (pacMan.gulp <= 0) {
+            /* Spit it back out — faster, rainbow flash, opposite way */
+            var spd = Math.max(560, Math.hypot(pacMan.savedVx, pacMan.savedVy) * 1.18);
+            spd = Math.min(MAX_SPEED, spd);
+            var ang = (Math.random() * 0.7 - 0.35);
+            simRef.ballVx = Math.cos(ang) * spd * pacMan.dir;
+            simRef.ballVy = Math.sin(ang) * spd;
+            simRef.ballX = pacMan.x + pacMan.dir * 22;
+            simRef.ballY = pacMan.y;
+            simRef.trail = [];
+            pacMan.state = "run";
+            if (!reduceMotion) flash = 1;
+            if (typeof audio !== "undefined" && audio) audio.spit();
+          }
+          return;
+        }
+
+        /* Running / chomping — waka-waka plays ONLY while they're out */
+        pacMan.x += pacMan.dir * pacMan.speed * dt;
+        pacMan.mouthPhase += dt * 20;
+        msPac.mouthPhase += dt * 20;
+        if (pacMan.meeting) {
+          msPac.x += msPac.dir * pacMan.speed * dt;
+          /* Gentle weave that flattens out as they near the center */
+          var taper = Math.max(0, Math.abs(pacMan.x - COURT_W / 2) / (COURT_W / 2));
+          pacMan.y = pacMan.baseY + Math.sin(pacMan.x * 0.011) * 20 * taper;
+          msPac.y = pacMan.baseY + Math.sin(msPac.x * 0.011) * 20 * taper;
+          /* Met in the middle? Pause for the little heart moment */
+          if (pacMan.x >= COURT_W / 2 - 22 && msPac.x <= COURT_W / 2 + 22) {
+            pacMan.x = COURT_W / 2 - 22; msPac.x = COURT_W / 2 + 22;
+            pacMan.y = pacMan.baseY; msPac.y = pacMan.baseY;
+            pacMan.dir = 1; msPac.dir = -1;
+            pacMan.state = "heart";
+            pacMan.heartTimer = 0.8;
+            pacMan.popTimer = 0.8;
+            if (typeof audio !== "undefined" && audio) { audio.tone(880, 0.1, 0, 0.1, 0); audio.tone(1174, 0.14, 0.09, 0.1, 0); }
+            return;
+          }
+        } else {
+          msPac.x += msPac.dir * pacMan.speed * dt;
+          /* The weave: both zigzag through the center of the court,
+             up and down on the same wavy path as their pellets.
+             Small amplitude steps — they cross the play area without
+             ever sitting on top of the ball/paddles for long. */
+          pacMan.y = Math.max(PLAY_TOP + 24, Math.min(PLAY_BOT - 24, pacMan.baseY + Math.sin(pacMan.x * 0.011) * 42));
+          msPac.y = Math.max(PLAY_TOP + 24, Math.min(PLAY_BOT - 24, pacMan.baseY + Math.sin(msPac.x * 0.011) * 42));
+        }
+        pacMan.wakaTimer -= dt;
+        if (pacMan.wakaTimer <= 0) {
+          pacMan.wakaTimer = 0.16;
+          pacMan.wakaFlip = !pacMan.wakaFlip;
+          if (typeof audio !== "undefined" && audio) audio.waka(pacMan.wakaFlip);
+        }
+        /* Eat pellets as they pass them (either of the pair) */
+        if (pacMan.powerTimer > 0) pacMan.powerTimer -= dt;
+        for (var i = 0; i < pacMan.pellets.length; i++) {
+          var p = pacMan.pellets[i];
+          if (p.eaten) continue;
+          var nearPac = Math.abs(p.x - pacMan.x) < 16 && Math.abs(p.y - pacMan.y) < 16;
+          var nearMs = msPac.active && Math.abs(p.x - msPac.x) < 16 && Math.abs(p.y - msPac.y) < 16;
+          if (nearPac || nearMs) {
+            p.eaten = true;
+            if (p.power) {
+              pacMan.powerTimer = 3.2;
+              pacMan.bonusLabel = "POWER PELLET!";
+              pacMan.bonusTimer = 1;
+              if (typeof audio !== "undefined" && audio) audio.powerPellet();
+            }
+          }
+        }
+        /* Cherry bonus — either of them can grab it */
+        if (cherry.active) {
+          var cNearPac = Math.abs(cherry.x - pacMan.x) < 20 && Math.abs(cherry.y - pacMan.y) < 20;
+          var cNearMs = msPac.active && Math.abs(cherry.x - msPac.x) < 20 && Math.abs(cherry.y - msPac.y) < 20;
+          if (cNearPac || cNearMs) {
+            cherry.active = false;
+            cherry.eaten += 1;
+            pacMan.bonusLabel = "CHERRY BONUS +100!";
+            pacMan.bonusTimer = 1.1;
+            burst(simRef, cherry.x, cherry.y, pacMan.dir);
+            burst(simRef, cherry.x, cherry.y, -pacMan.dir);
+            if (typeof audio !== "undefined" && audio) audio.cherry();
+          }
+        }
+        /* Catch the ball? Swallow it! (small radius — a lucky
+           crossing, not a court-wide vacuum) */
+        if ((simRef.phase === "play" || simRef.phase === "attract") && Math.hypot(simRef.ballVx, simRef.ballVy) > 30) {
+          var dx = simRef.ballX - pacMan.x, dy = simRef.ballY - pacMan.y;
+          if (Math.sqrt(dx * dx + dy * dy) < 23) {
+            pacMan.savedVx = simRef.ballVx;
+            pacMan.savedVy = simRef.ballVy;
+            pacMan.state = "gulp";
+            pacMan.gulp = 0.62;
+            pacMan.popTimer = 0.9;
+            burst(simRef, pacMan.x, pacMan.y, pacMan.dir);
+            if (typeof audio !== "undefined" && audio) audio.gulp();
+            return;
+          }
+        }
+        /* Gone only when BOTH are off the far edge — then vanish.
+           Quick 0.85s gap between burst runs (loop reads on TikTok),
+           longer breather after all 3, then the cameo loops again. */
+        var pacOff = (pacMan.dir === 1 && pacMan.x > COURT_W + 60) || (pacMan.dir === -1 && pacMan.x < -60);
+        var msOff = (msPac.dir === 1 && msPac.x > COURT_W + 60) || (msPac.dir === -1 && msPac.x < -60) || !msPac.active;
+        if (pacMan.meeting) msOff = false; /* meeting resolves via heart state */
+        if (pacOff && msOff) {
+          pacMan.active = false; msPac.active = false;
+          pacMan.state = "idle";
+          pacMan.pellets = [];
+          cherry.active = false;
+          pacMan.powerTimer = 0;
+          pacMan.runIndex += 1;
+          pacMan.runsLeft -= 1;
+          if (pacMan.runsLeft > 0) {
+            pacMan.nextSpawn = 0.85;
+          } else {
+            pacMan.runIndex = 0; pacMan.runsLeft = 3;
+            pacMan.nextSpawn = 10 + Math.random() * 4;
+          }
+        }
+      }
+
+      function updateInvader(dt, simRef) {
+        if (simRef.phase === "paused" || simRef.phase === "match") return;
+        if (!invader.active) {
+          invader.nextSpawn -= dt;
+          if (invader.nextSpawn <= 0) {
+            invader.active = true;
+            invader.dir = Math.random() < 0.5 ? 1 : -1;
+            invader.x = invader.dir === 1 ? -50 : COURT_W + 50;
+            invader.step = 0;
+            invader.shotY = -1;
+            invader.shotTimer = 1.1;
+          }
+          return;
+        }
+        /* Stop-motion march: a hop every 0.28s, like the 1978 original */
+        invader.step += dt;
+        if (invader.step >= 0.28) {
+          invader.step = 0;
+          invader.x += invader.dir * 22;
+        }
+        invader.shotTimer -= dt;
+        if (invader.shotTimer <= 0 && invader.shotY < 0 && invader.x > 30 && invader.x < COURT_W - 30) {
+          invader.shotY = invader.y + 26;
+          invader.shotTimer = 2.4;
+          if (typeof audio !== "undefined" && audio) audio.pew();
+        }
+        if (invader.shotY >= 0) {
+          invader.shotY += 260 * dt;
+          if (invader.shotY >= SCORE_BAND - 4) invader.shotY = -1; /* fizzles on the wall */
+        }
+        if ((invader.dir === 1 && invader.x > COURT_W + 60) || (invader.dir === -1 && invader.x < -60)) {
+          invader.active = false;
+          invader.nextSpawn = 11 + Math.random() * 6;
+        }
+      }
+
+      function drawInvader(ctx) {
+        if (!invader.active) return;
+        var cell = 3.4, w = 11 * cell, frame = Math.floor(invader.step / 0.14) % 2;
+        ctx.fillStyle = glossGrad(ctx, invader.y - 14, invader.y - 14 + 8 * cell, "#7dff5a");
+        ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
+        for (var r = 0; r < INVADER_ROWS.length; r++) {
+          for (var c = 0; c < 11; c++) {
+            var onCell = INVADER_ROWS[r][c];
+            if (r === 7 && frame === 1) onCell = INVADER_ROWS[6][c]; /* leg-swap frame */
+            if (onCell) { rr(ctx, invader.x - w / 2 + c * cell, invader.y - 14 + r * cell, cell - 0.6, cell - 0.6, 1.1); ctx.fill(); }
+          }
+        }
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        if (invader.shotY >= 0) {
+          ctx.fillStyle = "#eaffea";
+          rr(ctx, invader.x - 1.5, invader.shotY, 3, 10, 1.5); ctx.fill();
+        }
+      }
+
+      function drawCherry(ctx) {
+        if (!cherry.active) return;
+        var cx = cherry.x, cy = cherry.y + Math.sin(pacMan.bob * 1.6) * 2;
+        ctx.strokeStyle = "#3fae4a"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(cx - 6, cy + 4); ctx.quadraticCurveTo(cx + 2, cy - 8, cx + 9, cy - 11); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx + 7, cy + 6); ctx.quadraticCurveTo(cx + 8, cy - 2, cx + 9, cy - 11); ctx.stroke();
+        var cherryGrad = ctx.createRadialGradient(cx - 8, cy + 3, 1.5, cx - 6, cy + 6, 8);
+        cherryGrad.addColorStop(0, "#ff8a94");
+        cherryGrad.addColorStop(0.55, "#ff2233");
+        cherryGrad.addColorStop(1, "#c4001d");
+        ctx.fillStyle = cherryGrad; ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 5; ctx.shadowOffsetY = 2;
+        ctx.beginPath(); ctx.arc(cx - 6, cy + 6, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + 7, cy + 8, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        ctx.fillStyle = "rgba(255,255,255,0.8)";
+        ctx.beginPath(); ctx.arc(cx - 8.5, cy + 3.5, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + 5, cy + 5.5, 1.4, 0, Math.PI * 2); ctx.fill();
+      }
+
+      function drawPacMan(ctx) {
+        if (!pacMan.active) { drawCherry(ctx); return; }
+        /* Pellets first, so he chomps over them */
+        for (var i = 0; i < pacMan.pellets.length; i++) {
+          var p = pacMan.pellets[i];
+          if (p.eaten) continue;
+          var pr = p.power ? 7 + Math.sin(pacMan.bob * 2) * 1.6 : 3.5;
+          var pelGrad = ctx.createRadialGradient(p.x - pr * 0.35, p.y - pr * 0.4, pr * 0.2, p.x, p.y, pr);
+          pelGrad.addColorStop(0, "#fffbe8");
+          pelGrad.addColorStop(0.6, "#ffe9a8");
+          pelGrad.addColorStop(1, "#f5b93f");
+          ctx.fillStyle = pelGrad;
+          ctx.shadowColor = "rgba(0,0,0,0.45)";
+          ctx.shadowBlur = 3;
+          ctx.shadowOffsetY = 1.5;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, pr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        drawCherry(ctx);
+
+        /* SMALL on purpose: 34px wide on an 800px court — a cameo,
+           not a takeover. The Pong game stays readable behind them. */
+        var r = 17;
+        var bounce = pacMan.state === "gulp" ? Math.sin(pacMan.bob * 2.2) * 2 : Math.sin(pacMan.bob) * 1;
+        var px = pacMan.x, py = pacMan.y + bounce;
+
+        /* Little red ghost chasing whoever is last in line */
+        var lastX = pacMan.dir === 1 ? Math.min(px, msPac.x) : Math.max(px, msPac.x);
+        var lastY = pacMan.dir === 1 ? (msPac.x < px ? msPac.y : py) : (msPac.x > px ? msPac.y : py);
+        var gx = lastX - pacMan.dir * 38;
+        var gy = lastY + Math.sin(pacMan.bob * 1.4) * 3;
+        var scared = pacMan.powerTimer > 0;
+        var ghostCol = scared ? "#2430ff" : pacMan.ghostColor;
+        ctx.fillStyle = glossGrad(ctx, gy - 11, gy + 8, ghostCol);
+        ctx.shadowColor = "rgba(0,0,0,0.5)";
+        ctx.shadowBlur = 5;
+        ctx.shadowOffsetY = 3;
+        ctx.beginPath();
+        ctx.arc(gx, gy - 1, 10, Math.PI, 0);
+        ctx.lineTo(gx + 10, gy + 8);
+        ctx.lineTo(gx + 5, gy + 4.5);
+        ctx.lineTo(gx, gy + 8);
+        ctx.lineTo(gx - 5, gy + 4.5);
+        ctx.lineTo(gx - 10, gy + 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.fillStyle = "rgba(255,255,255,0.30)";
+        ctx.beginPath(); ctx.arc(gx - 3.5, gy - 6, 3.2, 0, Math.PI * 2); ctx.fill();
+        if (scared) {
+          /* Scared face: pale eyes + wavy mouth, classic power-pellet look */
+          ctx.fillStyle = "#ffe9a8";
+          ctx.beginPath(); ctx.arc(gx - 3.5, gy - 2.5, 1.8, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(gx + 3.5, gy - 2.5, 1.8, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#ffe9a8"; ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(gx - 5, gy + 3.5); ctx.lineTo(gx - 2.5, gy + 1.8); ctx.lineTo(gx, gy + 3.5); ctx.lineTo(gx + 2.5, gy + 1.8); ctx.lineTo(gx + 5, gy + 3.5);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = "#fff";
+          ctx.beginPath(); ctx.arc(gx - 3.5, gy - 2.5, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(gx + 3.5, gy - 2.5, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#2430ff";
+          ctx.beginPath(); ctx.arc(gx - 3.5 + pacMan.dir, gy - 2.5, 1.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(gx + 3.5 + pacMan.dir, gy - 2.5, 1.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        /* Zack Man body — mouth opens and closes while running,
+           snaps shut with a big grin while he's gulping the ball */
+        var mouth = pacMan.state === "gulp" ? 0.06 : (Math.abs(Math.sin(pacMan.mouthPhase)) * 0.85 + 0.08);
+        var facing = pacMan.dir === 1 ? 0 : Math.PI;
+        var pacGrad = ctx.createRadialGradient(px - r * 0.35, py - r * 0.4, r * 0.2, px, py, r * 1.05);
+        pacGrad.addColorStop(0, "#eaffb0");
+        pacGrad.addColorStop(0.55, "#8dff2e");
+        pacGrad.addColorStop(1, "#4db800");
+        ctx.fillStyle = pacGrad;
+        ctx.shadowColor = "rgba(0,0,0,0.5)";
+        ctx.shadowBlur = 6;
+        ctx.shadowOffsetY = 3;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.arc(px, py, r, facing + mouth, facing + Math.PI * 2 - mouth);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        /* Eye */
+        ctx.fillStyle = "#111";
+        ctx.beginPath();
+        ctx.arc(px + (pacMan.dir * 1.5), py - r * 0.48, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        /* --- Pong Girl: same chomp, red bow on top --- */
+        if (msPac.active) {
+          var mr = 16;
+          var mx = msPac.x, my = msPac.y + Math.sin(pacMan.bob + 1.2) * 1;
+          var mMouth = Math.abs(Math.sin(msPac.mouthPhase)) * 0.85 + 0.08;
+          if (pacMan.state === "heart") mMouth = 0.08;
+          if (pacMan.state === "gulp") mMouth = 0.25;
+          var mFacing = msPac.dir === 1 ? 0 : Math.PI;
+          var msGrad = ctx.createRadialGradient(mx - mr * 0.35, my - mr * 0.4, mr * 0.2, mx, my, mr * 1.05);
+          msGrad.addColorStop(0, "#eaffb0");
+          msGrad.addColorStop(0.55, "#8dff2e");
+          msGrad.addColorStop(1, "#4db800");
+          ctx.fillStyle = msGrad;
+          ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3;
+          ctx.beginPath();
+          ctx.moveTo(mx, my);
+          ctx.arc(mx, my, mr, mFacing + mMouth, mFacing + Math.PI * 2 - mMouth);
+          ctx.closePath(); ctx.fill();
+          ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+          ctx.fillStyle = "#111";
+          ctx.beginPath(); ctx.arc(mx + msPac.dir * 1.5, my - mr * 0.42, 2, 0, Math.PI * 2); ctx.fill();
+          /* Red bow — two loops + knot, sits on top of her head */
+          var bx = mx + 5, by = my - mr - 1;
+          ctx.fillStyle = glossGrad(ctx, by - 7, by + 4, "#ff2222");
+          ctx.strokeStyle = "#c40000"; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx - 9, by - 6); ctx.lineTo(bx - 9, by + 3.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 9, by - 6); ctx.lineTo(bx + 9, by + 3.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(bx, by - 1.5, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+
+        /* Heart moment when they meet in the middle */
+        if (pacMan.state === "heart") {
+          var hx = COURT_W / 2, hy = pacMan.y - 36 + Math.sin(pacMan.bob * 2) * 2, hs = 9 + Math.sin(pacMan.bob * 2) * 1.5;
+          var heartGrad = ctx.createRadialGradient(hx - hs * 0.3, hy - hs * 0.4, hs * 0.2, hx, hy, hs * 1.3);
+          heartGrad.addColorStop(0, "#ff9ec2");
+          heartGrad.addColorStop(0.55, "#ff3b7a");
+          heartGrad.addColorStop(1, "#d81b5c");
+          ctx.fillStyle = heartGrad;
+          ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+          ctx.beginPath();
+          ctx.moveTo(hx, hy + hs * 0.9);
+          ctx.bezierCurveTo(hx - hs * 1.3, hy, hx - hs * 0.7, hy - hs, hx, hy - hs * 0.25);
+          ctx.bezierCurveTo(hx + hs * 0.7, hy - hs, hx + hs * 1.3, hy, hx, hy + hs * 0.9);
+          ctx.fill();
+          ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+          ctx.fillStyle = "rgba(255,255,255,0.75)";
+          ctx.beginPath(); ctx.arc(hx - hs * 0.42, hy - hs * 0.42, hs * 0.18, 0, Math.PI * 2); ctx.fill();
+        }
+
+        /* Pop-up caption — the bit that grabs attention on TikTok */
+        if (pacMan.bonusTimer > 0) pacMan.popTimer = Math.max(pacMan.popTimer, 0.3);
+        if (pacMan.popTimer > 0) {
+          var label = pacMan.bonusTimer > 0 ? pacMan.bonusLabel : (pacMan.state === "gulp" ? "GULP! GOT THE BALL!" : (pacMan.state === "heart" ? "THEY MET!" : (pacMan.runIndex === 0 ? "ZACK MAN + PONG GIRL!" : "WAKA WAKA!")));
+          ctx.save();
+          ctx.font = "700 12px Inter, sans-serif";
+          ctx.textAlign = "center";
+          var tw = ctx.measureText(label).width + 16;
+          var lx = Math.max(tw / 2 + 6, Math.min(COURT_W - tw / 2 - 6, (px + msPac.x) / 2));
+          var ly = Math.max(PLAY_TOP + 20, py - r - 20);
+          ctx.globalAlpha = Math.min(1, pacMan.popTimer * 2);
+          /* pill */
+          var pillX = lx - tw / 2, pillY = ly - 11;
+          ctx.save();
+          ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3;
+          ctx.fillStyle = glossGrad(ctx, pillY, pillY + 22, "#8dff2e");
+          rr(ctx, pillX, pillY, tw, 22, 999);
+          ctx.fill();
+          ctx.restore();
+          ctx.fillStyle = "rgba(255,255,255,0.45)";
+          rr(ctx, pillX + 5, pillY + 2.5, tw - 10, 7, 3.5);
+          ctx.fill();
+          ctx.fillStyle = "#111";
+          ctx.fillText(label, lx, ly + 4);
+          ctx.restore();
+        }
+      }
+
+      /* ============ App wiring ============ */
+      var profile = { bestRally: 0, wins: 0, muted: false, difficulty: "arcade" };
+      var sim = createSim(profile.difficulty);
+      var audio = new PongAudio();
+      var keys = new Set();
+      var pointers = new Map();
+      var reduceMotionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+      var reduceMotion = reduceMotionMq.matches;
+      if (reduceMotionMq.addEventListener) reduceMotionMq.addEventListener("change", function (e) { reduceMotion = e.matches; });
+
+      var canvas = document.getElementById("court");
+      var ctx2d = canvas.getContext("2d");
+      var matchupEl = document.getElementById("matchup");
+      var statusEl = document.getElementById("statusText");
+      var hintEl = document.getElementById("hintText");
+      var liveEl = document.getElementById("liveRegion");
+      var bannerWrap = document.getElementById("bannerWrap");
+      var bannerText = document.getElementById("bannerText");
+      var bannerScore = document.getElementById("bannerScore");
+      var idleControls = document.getElementById("idleControls");
+      var playControls = document.getElementById("playControls");
+      var shareRow = document.getElementById("shareRow");
+      var pauseBtn = document.getElementById("pauseBtn");
+      var muteBtn = document.getElementById("muteBtn");
+      var iconOn = document.getElementById("iconSoundOn");
+      var iconOff = document.getElementById("iconSoundOff");
+      var diffBtns = Array.prototype.slice.call(document.querySelectorAll("[data-difficulty]"));
+      var creditEl = document.getElementById("creditReadout");
+      var hiEl = document.getElementById("hiReadout");
+
+      var lastSnapKey = "";
+      function publish() {
+        var idle = sim.phase === "attract" || sim.phase === "match";
+        var banner = null;
+        if (sim.phase === "paused") banner = "PAUSED";
+        else if (sim.phase === "match") {
+          banner = sim.winner === "left"
+            ? (sim.mode === 2 ? "P1 WINS" : "YOU WIN")
+            : (sim.mode === 2 ? "P2 WINS" : "CPU WINS");
+        }
+        var status;
+        if (sim.phase === "attract") status = "First to 11. Inside the Zack Man maze — glossy paddles, one shiny ball, no mercy.";
+        else if (sim.phase === "match") {
+          status = sim.winner === "left" && sim.mode === 1
+            ? "You took the set. Wins " + profile.wins + "."
+            : sim.mode === 1 ? "The machine took the set." : "Set over. Run it back.";
+        } else if (sim.phase === "paused") status = "Paused. Tap the court or press Resume to keep playing.";
+        else {
+          var spdNow = Math.hypot(sim.ballVx, sim.ballVy);
+          var boost = Math.max(0, Math.round((spdNow / DIFFICULTY[sim.difficulty].ballSpeed - 1) * 100));
+          var speedNote = boost >= 10 ? " · Speed +" + boost + "%" : "";
+          if (sim.rally > 1) status = "Rally " + sim.rally + " · best " + profile.bestRally + speedNote;
+          else status = "Best rally " + profile.bestRally + speedNote;
+        }
+
+        var key = [sim.phase, sim.mode, sim.difficulty, sim.scoreL, sim.scoreR, sim.rally,
+                   sim.winner, profile.bestRally, profile.wins, profile.muted, status,
+                   retroCredits, cherry.eaten].join("|");
+        if (key === lastSnapKey) return;
+        lastSnapKey = key;
+
+        if (creditEl) {
+          creditEl.textContent = "CREDIT " + ("0" + Math.min(99, retroCredits)).slice(-2) + (retroCredits > 0 ? "" : " · FREE PLAY");
+          creditEl.classList.toggle("blink", retroCredits === 0 && sim.phase === "attract");
+        }
+        if (hiEl) hiEl.textContent = "HI-RALLY " + profile.bestRally + " · WINS " + profile.wins + " · CHERRIES " + cherry.eaten;
+        matchupEl.textContent = sim.mode === 2 ? "Player 1 · Player 2" : "You · Machine";
+        statusEl.textContent = status;
+        hintEl.textContent = (sim.mode === 2 && sim.phase !== "attract")
+          ? "Left paddle: W S or the left half. Right paddle: arrow keys or the right half."
+          : "Move with W and S, the mouse, or a finger on the screen. Arrows are player two.";
+
+        idleControls.hidden = !idle;
+        playControls.hidden = idle;
+        shareRow.hidden = sim.phase !== "match";
+        pauseBtn.textContent = sim.phase === "paused" ? "Resume" : "Pause";
+
+        if (banner) {
+          bannerText.textContent = banner;
+          bannerWrap.classList.add("show");
+          if (sim.phase === "match") {
+            bannerScore.hidden = false;
+            bannerScore.textContent = sim.scoreL + " — " + sim.scoreR;
+          } else bannerScore.hidden = true;
+        } else bannerWrap.classList.remove("show");
+
+        muteBtn.setAttribute("aria-pressed", String(profile.muted));
+        muteBtn.setAttribute("aria-label", profile.muted ? "Unmute" : "Mute");
+        iconOn.style.display = profile.muted ? "none" : "";
+        iconOff.style.display = profile.muted ? "" : "none";
+
+        diffBtns.forEach(function (b) {
+          b.setAttribute("aria-pressed", String(b.getAttribute("data-difficulty") === profile.difficulty));
+        });
+
+        liveEl.textContent = (sim.phase === "play" || sim.phase === "serve" || sim.phase === "match")
+          ? "Score " + sim.scoreL + " to " + sim.scoreR + ". " + (banner || "")
+          : "Attract mode. Choose one or two players.";
+
+        window.__pong = {
+          phase: sim.phase, scoreL: sim.scoreL, scoreR: sim.scoreR,
+          ballX: sim.ballX, ballY: sim.ballY,
+          leftY: sim.left.y, rightY: sim.right.y, rally: sim.rally,
+          rainbow: Math.round(rainbowMix * 100) / 100,
+          pacActive: pacMan.active, pacState: pacMan.state, pacRun: pacMan.runIndex,
+          msPacActive: msPac.active,
+          credits: retroCredits, cherries: cherry.eaten,
+          invaderActive: invader.active, ghostScared: pacMan.powerTimer > 0
+        };
+      }
+
+      function radialDeadzone(v, dz) {
+        dz = dz || 0.18;
+        var a = Math.abs(v);
+        if (a < dz) return 0;
+        return Math.sign(v) * ((a - dz) / (1 - dz));
+      }
+
+      function sampleInput() {
+        var input = emptyInput();
+        input.leftUp = keys.has("KeyW");
+        input.leftDown = keys.has("KeyS");
+        input.rightUp = keys.has("ArrowUp");
+        input.rightDown = keys.has("ArrowDown");
+        pointers.forEach(function (p) {
+          if (p.side === "left") input.leftPointer = p.y; else input.rightPointer = p.y;
+        });
+        if (navigator.getGamepads) {
+          var pads = [];
+          try { pads = navigator.getGamepads() || []; } catch (err) { pads = []; }
+          var pad = pads[0];
+          if (pad) {
+            input.leftAxis = radialDeadzone(pad.axes[1] || 0);
+            input.rightAxis = radialDeadzone(pad.axes[3] || 0);
+            if (pad.buttons[12] && pad.buttons[12].pressed) input.leftUp = true;
+            if (pad.buttons[13] && pad.buttons[13].pressed) input.leftDown = true;
+          }
+          var pad2 = pads[1];
+          if (pad2) {
+            var axis = radialDeadzone(pad2.axes[1] || 0);
+            if (axis < -0.2) input.rightUp = true;
+            if (axis > 0.2) input.rightDown = true;
+            if (pad2.buttons[12] && pad2.buttons[12].pressed) input.rightUp = true;
+            if (pad2.buttons[13] && pad2.buttons[13].pressed) input.rightDown = true;
+          }
+        }
+        return input;
+      }
+
+      var last = performance.now(), acc = 0, shake = 0, shakeX = 0, shakeY = 0, flash = 0;
+
+      function spawnConfetti() {
+        confetti = [];
+        var colors = ["#ffe600", "#ff2a2a", "#ffb8de", "#00e8ff", "#ffb847", "#8dff2e"];
+        for (var i = 0; i < 90; i++) {
+          confetti.push({
+            x: COURT_W / 2 + (Math.random() - 0.5) * 300,
+            y: fieldCenter() + (Math.random() - 0.5) * 70,
+            vx: (Math.random() - 0.5) * 330,
+            vy: -130 - Math.random() * 270,
+            rot: Math.random() * Math.PI,
+            vr: (Math.random() - 0.5) * 9,
+            w: 5 + Math.random() * 5, h: 3 + Math.random() * 4,
+            color: colors[i % colors.length],
+            life: 2.2 + Math.random() * 0.8
+          });
+        }
+      }
+      var lastBoostTier = 0;
+      var FIXED = 1 / 120;
+      var stallTime = 0, lastFrameAt = performance.now();
+
+      function paint() {
+        var rect = canvas.getBoundingClientRect();
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var w = Math.max(1, Math.round(rect.width * dpr));
+        var h = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        drawCourt(ctx2d, sim, rect.width, rect.height, dpr, shakeX, shakeY, flash);
+      }
+
+      function frame(now) {
+        /* Schedule the next frame FIRST: if anything below ever throws,
+           the loop still survives instead of freezing solid. */
+        requestAnimationFrame(frame);
+        lastFrameAt = now;
+        try {
+        var dt = (now - last) / 1000;
+        if (!isFinite(dt) || dt < 0) dt = 0;
+        if (dt > 0.05) dt = 0.05;
+        last = now;
+        if ((sim.phase === "play" || sim.phase === "serve") && rainbowMix < 1) {
+          rainbowMix = Math.min(1, rainbowMix + dt / RAINBOW_SECONDS);
+          applyFade();
+        }
+        /* Stall watchdog: in play the ball must keep moving. If its
+           numbers ever go bad (NaN) or it sits still, serve it again
+           instead of leaving a frozen court. */
+        /* Zack Man cameo runs on frame time (not the fixed sim steps)
+           so his chomp + waka stay smooth; he never pauses gameplay —
+           worst case he borrows the ball for 0.6s and spits it back. */
+        try { updatePacMan(dt, sim); } catch (e) {}
+        try { updateInvader(dt, sim); } catch (e) {}
+        if (sim.phase === "play" && pacMan.state !== "gulp" && pacMan.state !== "heart") {
+          var spdCheck = Math.hypot(sim.ballVx, sim.ballVy);
+          if (!isFinite(sim.ballX + sim.ballY + sim.ballVx + sim.ballVy) || !isFinite(spdCheck)) {
+            launch(sim, sim.serveDir || 1);
+            stallTime = 0;
+          } else if (spdCheck < 20) {
+            stallTime += dt;
+            if (stallTime > 1.2) { launch(sim, sim.serveDir || 1); stallTime = 0; }
+          } else stallTime = 0;
+        } else stallTime = 0;
+        acc += dt;
+        if (acc > 0.12) acc = 0.12; /* drop backlog: no spiral of death after a hiccup */
+        /* Hit-stop: a paddle hit freezes the sim for ~50ms. It is
+           the cheapest juice there is — the impact suddenly has
+           weight — and 50ms is short enough to never feel like lag. */
+        if (hitStop > 0) { hitStop -= dt; acc = 0; }
+        var input = sampleInput(); /* sample once per frame, not per sub-step */
+        var dirty = false;
+        var steps = 0;
+        while (acc >= FIXED && steps < 12) {
+          steps += 1;
+          var ev = step(sim, FIXED, input);
+          acc -= FIXED;
+          if (ev.length) {
+            dirty = true;
+            var x = sim.ballX;
+            for (var i = 0; i < ev.length; i++) {
+              var e = ev[i];
+              if (e === "paddle-left" || e === "paddle-right") {
+                audio.paddle(e === "paddle-left" ? "left" : "right", x, sim.rally);
+                shake = Math.max(shake, 4);
+                if (!reduceMotion) hitStop = Math.max(hitStop, 0.05);
+                if (e === "paddle-left") squashL = 1; else squashR = 1;
+                if (sim.phase === "play" && sim.rally > profile.bestRally) profile.bestRally = sim.rally;
+              } else if (e === "wall") {
+                audio.wall(x);
+                shake = Math.max(shake, 2);
+              } else if (e === "score-left" || e === "score-right") {
+                audio.score();
+                shake = Math.max(shake, 8);
+                if (!reduceMotion) flash = 1;
+                /* Somebody just reached 10 — one point from the set */
+                if (sim.scoreL === WIN_SCORE - 1 || sim.scoreR === WIN_SCORE - 1) matchPointTimer = 1.8;
+              } else if (e === "serve") {
+                audio.serve();
+              } else if (e === "match") {
+                if (sim.mode === 1 && sim.winner === "left") profile.wins += 1;
+                if (!reduceMotion) { spawnConfetti(); winPunchT = 1; }
+              }
+            }
+          }
+        }
+        /* Juice decay + confetti physics, on frame time */
+        squashL *= Math.exp(-dt * 11);
+        squashR *= Math.exp(-dt * 11);
+        if (matchPointTimer > 0) matchPointTimer -= dt;
+        if (winPunchT > 0) winPunchT = Math.max(0, winPunchT - dt * 2.2);
+        for (var ci = confetti.length - 1; ci >= 0; ci--) {
+          var cp = confetti[ci];
+          cp.life -= dt;
+          cp.vy += 620 * dt;
+          cp.vx *= Math.exp(-dt * 1.1);
+          cp.vy *= Math.exp(-dt * 0.35);
+          cp.x += cp.vx * dt; cp.y += cp.vy * dt;
+          cp.rot += cp.vr * dt;
+          if (cp.life <= 0 || cp.y > COURT_H + 24) confetti.splice(ci, 1);
+        }
+        if (!reduceMotion) {
+          shakeX = (Math.random() - 0.5) * shake;
+          shakeY = (Math.random() - 0.5) * shake * 0.45;
+          shake *= Math.exp(-dt * 10);
+        } else { shake = 0; shakeX = 0; shakeY = 0; }
+        flash *= Math.exp(-dt * 8);
+        paint();
+        if (dirty) publish();
+        var boostTier = Math.floor(Math.max(0, (Math.hypot(sim.ballVx, sim.ballVy) / DIFFICULTY[sim.difficulty].ballSpeed - 1)) * 20);
+        if (boostTier !== lastBoostTier) { lastBoostTier = boostTier; publish(); }
+        } catch (err) {
+          /* One bad frame must not kill the game: reset the timing
+             state and let the already-scheduled next frame carry on. */
+          acc = 0;
+          last = now;
+        }
+      }
+
+      /* Watchdog: if animation frames stop entirely while the page is
+         visible (browser hiccup, throttled tab), restart the loop. */
+      setInterval(function () {
+        if (document.visibilityState !== "visible") return;
+        if (performance.now() - lastFrameAt > 3000) {
+          last = performance.now();
+          acc = 0;
+          requestAnimationFrame(frame);
+        }
+      }, 2000);
+
+      /* Pointer controls */
+      function courtPoint(e) {
+        /* Invert the same uniform-scale + centering the drawing
+           uses, so a finger lands on the paddle position shown on
+           screen even when the court is letterboxed in full screen.
+           (Mapping the whole canvas box straight to 800×560 here
+           used to skew touch control whenever the box and the court
+           shapes disagreed.) */
+        var rect = canvas.getBoundingClientRect();
+        var scale = Math.min(rect.width / COURT_W, rect.height / COURT_H);
+        var ox = (rect.width - COURT_W * scale) / 2;
+        var oy = (rect.height - COURT_H * scale) / 2;
+        return {
+          x: (e.clientX - rect.left - ox) / scale,
+          y: (e.clientY - rect.top - oy) / scale
+        };
+      }
+      /* A touch finger hides whatever it sits on, so the paddle
+         rides this many court units ABOVE the fingertip — you steer
+         by the paddle you can see, not the one under your thumb.
+         Mouse and pen are precise, so they track 1:1. */
+      var TOUCH_LIFT = 76;
+      function assignPointer(e) {
+        if (sim.phase === "attract" || sim.phase === "match" || sim.phase === "paused") return;
+        var pt = courtPoint(e);
+        var side = sim.mode === 1 || pt.x < COURT_W / 2 ? "left" : "right";
+        var y = e.pointerType === "touch" ? pt.y - TOUCH_LIFT : pt.y;
+        pointers.set(e.pointerId, { side: side, y: y });
+      }
+      canvas.addEventListener("pointerdown", function (e) {
+        audio.unlock();
+        /* Tapping the court while paused resumes — a paused game on a
+           phone otherwise just looks frozen with no obvious way out. */
+        if (sim.phase === "paused") { togglePause(sim); publish(); return; }
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+        assignPointer(e);
+      });
+      canvas.addEventListener("pointermove", function (e) {
+        if (e.pointerType === "touch" && !pointers.has(e.pointerId)) return;
+        assignPointer(e);
+      });
+      function pointerEnd(e) { pointers.delete(e.pointerId); }
+      canvas.addEventListener("pointerup", pointerEnd);
+      canvas.addEventListener("pointercancel", pointerEnd);
+      canvas.addEventListener("pointerleave", function (e) {
+        if (e.pointerType === "touch") return;
+        pointers.delete(e.pointerId);
+      });
+      /* Long-press on the court must never pop a context menu or
+         start a text selection mid-rally */
+      canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+      /* Audio unlock: the very first tap anywhere (a button, the
+         cabinet, the court) creates/resumes the AudioContext
+         synchronously inside that gesture, which is the only
+         moment mobile browsers allow it */
+      document.addEventListener("pointerdown", function () { audio.unlock(); });
+
+      /* Keyboard controls */
+      var MOVE_KEYS = { KeyW: true, KeyS: true, ArrowUp: true, ArrowDown: true };
+      window.addEventListener("keydown", function (e) {
+        if (MOVE_KEYS[e.code]) e.preventDefault();
+        if (e.repeat) return;
+        if ((e.code === "Space" || e.code === "Enter") && e.target && e.target.tagName === "BUTTON") return;
+        keys.add(e.code);
+        audio.unlock();
+        if (e.code === "Escape" || e.code === "KeyP") {
+          if (sim.phase === "play" || sim.phase === "serve" || sim.phase === "paused") {
+            e.preventDefault();
+            togglePause(sim);
+            publish();
+          }
+        } else if ((e.code === "Space" || e.code === "Enter") && sim.phase === "paused") {
+          e.preventDefault();
+          togglePause(sim);
+          publish();
+        } else if ((e.code === "Space" || e.code === "Enter") && (sim.phase === "attract" || sim.phase === "match")) {
+          e.preventDefault();
+          begin(sim.phase === "match" ? sim.mode : 1);
+        }
+      });
+      window.addEventListener("keyup", function (e) { keys.delete(e.code); });
+      window.addEventListener("blur", function () {
+        keys.clear();
+        /* App switch, notification shade, incoming call — the game
+           waits instead of playing on without you */
+        if (sim.phase === "play" || sim.phase === "serve") { togglePause(sim); publish(); }
+      });
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "hidden") {
+          keys.clear();
+          if (sim.phase === "play" || sim.phase === "serve") { togglePause(sim); publish(); }
+        } else {
+          /* Coming back: drop any stale timing so play resumes cleanly. */
+          last = performance.now();
+          acc = 0;
+          audio.resume();
+        }
+      });
+
+      /* Buttons */
+      function begin(mode) {
+        audio.unlock();
+        audio.setMuted(profile.muted);
+        /* A credit gets spent like the old days — but free play
+           means running out never locks anybody out of a game */
+        if (retroCredits > 0) retroCredits -= 1;
+        sim.difficulty = profile.difficulty;
+        startMatch(sim, mode);
+        publish();
+      }
+      document.getElementById("coinBtn").addEventListener("click", function () {
+        audio.unlock();
+        retroCredits = Math.min(99, retroCredits + 1);
+        audio.coin();
+        if (!reduceMotion) flash = Math.max(flash, 0.7);
+        publish();
+      });
+      document.getElementById("onePlayerBtn").addEventListener("click", function () { begin(1); });
+      document.getElementById("twoPlayerBtn").addEventListener("click", function () { begin(2); });
+      diffBtns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          profile.difficulty = b.getAttribute("data-difficulty");
+          sim.difficulty = profile.difficulty;
+          publish();
+        });
+      });
+      muteBtn.addEventListener("click", function () {
+        profile.muted = !profile.muted;
+        audio.unlock();
+        audio.setMuted(profile.muted);
+        publish();
+      });
+      pauseBtn.addEventListener("click", function () {
+        audio.unlock();
+        if (sim.phase === "play" || sim.phase === "serve" || sim.phase === "paused") {
+          togglePause(sim);
+          publish();
+        }
+      });
+      document.getElementById("endBtn").addEventListener("click", function () {
+        toAttract(sim);
+        publish();
+      });
+      /* Share the result from the game-over screen — native share
+         sheet where the browser has one, clipboard everywhere else */
+      var shareBtn = document.getElementById("shareBtn");
+      shareBtn.addEventListener("click", function () {
+        audio.unlock();
+        var text;
+        if (sim.mode === 2) {
+          text = (sim.winner === "left" ? "Player 1" : "Player 2") + " won our Pong set " +
+                 sim.scoreL + "–" + sim.scoreR + " — best rally " + profile.bestRally + "!";
+        } else if (sim.winner === "left") {
+          text = "I beat the machine " + sim.scoreL + "–" + sim.scoreR +
+                 " at Pong — best rally " + profile.bestRally + "!";
+        } else {
+          text = "The machine beat me " + sim.scoreR + "–" + sim.scoreL +
+                 " at Pong — best rally " + profile.bestRally + ". Rematch time!";
+        }
+        if (navigator.share) {
+          navigator.share({ title: "Pong", text: text }).catch(function () {});
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            shareBtn.textContent = "Copied — paste to share";
+            setTimeout(function () { shareBtn.textContent = "Share result"; }, 2200);
+          }).catch(function () {});
+        }
+      });
+      document.getElementById("againBtn").addEventListener("click", function () { begin(sim.mode); });
+      /* ---- Full-screen play ----
+         Two layers, because the browser Fullscreen API is often
+         blocked where this page runs (inside an app frame) and used
+         to fail silently:
+         1. The .fs-on class always works — the court box fills the
+            whole screen (court drawn inside it at its true shape,
+            never stretched) and the cabinet frame, lights, header
+            and control plate all disappear.
+         2. The native Fullscreen API + sideways lock are layered on
+            top whenever the browser allows them.
+         Rotating the phone sideways turns .fs-on by itself; rotating
+         back upright ends it. Leaving full screen while still
+         sideways (the floating exit button) lands on the sideways
+         layout instead: court on the left, controls in a side panel
+         on the right, and it stays there until the phone goes
+         upright or Full Screen is tapped again. */
+      var fsAuto = false;    /* turned on by rotating sideways */
+      var fsOptOut = false;  /* player closed it while sideways; re-arms upright */
+      var fsHadNative = false;
+
+      function lockLandscape() {
+        if (screen.orientation && screen.orientation.lock) {
+          try {
+            var lp = screen.orientation.lock("landscape");
+            if (lp && lp.catch) lp.catch(function () {});
+          } catch (e) {}
+        }
+      }
+      function tryNativeFs() {
+        var root = document.documentElement;
+        if (root.requestFullscreen) {
+          var p = null;
+          try { p = root.requestFullscreen({ navigationUI: "hide" }); }
+          catch (e) {
+            try { p = root.requestFullscreen(); } catch (e2) { p = null; }
+          }
+          if (p && p.then) {
+            p.then(function () { fsHadNative = true; lockLandscape(); })
+             .catch(function () {
+               try {
+                 var p2 = root.requestFullscreen();
+                 if (p2 && p2.then) p2.then(function () { fsHadNative = true; lockLandscape(); }).catch(function () {});
+               } catch (e) {}
+             });
+          } else {
+            fsHadNative = true;
+            lockLandscape();
+          }
+        } else if (root.webkitRequestFullscreen) {
+          try { root.webkitRequestFullscreen(); fsHadNative = true; } catch (e) {}
+        }
+      }
+      function enterFs(auto) {
+        document.body.classList.add("fs-on");
+        fsAuto = !!auto;
+        /* A deliberate tap on the button always wins over an earlier
+           opt-out, so Full Screen works again right away. */
+        if (!auto) fsOptOut = false;
+        /* The native API needs a real tap, so only the button asks
+           for it — rotating sideways gets the CSS fill on its own. */
+        if (!auto) tryNativeFs();
+      }
+      function exitFs() {
+        document.body.classList.remove("fs-on");
+        fsAuto = false;
+        if (document.fullscreenElement && document.exitFullscreen) {
+          var p = document.exitFullscreen();
+          if (p && p.catch) p.catch(function () {});
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+        if (screen.orientation && screen.orientation.unlock) {
+          try { screen.orientation.unlock(); } catch (e) {}
+        }
+      }
+      /* Player leaves native fullscreen (Esc / swipe): drop the
+         CSS fill too so the two never disagree. */
+      document.addEventListener("fullscreenchange", function () {
+        if (!document.fullscreenElement && fsHadNative) {
+          fsHadNative = false;
+          if (document.body.classList.contains("fs-on")) exitFs();
+        }
+      });
+      document.addEventListener("webkitfullscreenchange", function () {
+        if (!document.webkitFullscreenElement && fsHadNative) {
+          fsHadNative = false;
+          if (document.body.classList.contains("fs-on")) exitFs();
+        }
+      });
+
+      document.getElementById("fsBtn").addEventListener("click", function () {
+        audio.unlock();
+        if (document.body.classList.contains("fs-on")) {
+          if (sideMq.matches) fsOptOut = true;
+          exitFs();
+        } else {
+          enterFs(false);
+        }
+      });
+      document.getElementById("fsExitBtn").addEventListener("click", function () {
+        audio.unlock();
+        if (sideMq.matches) fsOptOut = true;
+        exitFs();
+      });
+      document.getElementById("fsPauseBtn").addEventListener("click", function () {
+        audio.unlock();
+        if (sim.phase === "play" || sim.phase === "serve" || sim.phase === "paused") {
+          togglePause(sim);
+          publish();
+        }
+      });
+
+      /* Sideways on a phone-sized screen = full-screen play,
+         upright again = back to the cabinet. */
+      var sideMq = window.matchMedia("(orientation: landscape) and (max-height: 620px)");
+      function onSideChange() {
+        if (sideMq.matches) {
+          if (!fsOptOut && !document.body.classList.contains("fs-on")) enterFs(true);
+        } else {
+          fsOptOut = false;
+          if (fsAuto) exitFs();
+        }
+      }
+      if (sideMq.addEventListener) sideMq.addEventListener("change", onSideChange);
+      else if (sideMq.addListener) sideMq.addListener(onSideChange);
+      onSideChange();
+
+      applyFade();
+      publish();
+      paint();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
